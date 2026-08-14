@@ -154,25 +154,6 @@ def _exists_simple_get(url: str, timeout: int = 12) -> bool:
     except Exception:
         return False
 
-def construye_vertimientos_url(anio: int, mes: int | str,
-                               estado_sufijo="-PE-PFV_Publicar",
-                               base="https://www.coordinador.cl/wp-content/uploads") -> str:
-    if isinstance(mes, str): mes = int(mes)
-    yy = f"{anio % 100:02d}"
-    mm = f"{mes:02d}"
-    nombre_mes = MESES_ES[mes]
-    filename = f"Reducciones-de-Energia-Eolica-Solar-Hidro-en-el-SEN_{nombre_mes}-{yy}{estado_sufijo}.xlsx"
-    path = f"{anio}/{mm}/{filename}"
-    return f"{base}/{quote(path, safe='/')}"
-
-def encontrar_mes_disponible_vert(anio: int, mes: int, max_retro: int = 12) -> tuple[int, int] | None:
-    """¡Versión correcta!: usa GET normal (sin Range) para .xlsx."""
-    for _ in range(max_retro):
-        url = construye_vertimientos_url(anio, mes)
-        if _exists_simple_get(url):
-            return anio, mes
-        anio, mes = ((anio - 1, 12) if mes == 1 else (anio, mes - 1))
-    return None
 
 def _coordinador_variants(url: str) -> list[str]:
     """No genera variantes; normaliza a www y retorna una sola opción (KISS)."""

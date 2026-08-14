@@ -13,6 +13,15 @@ correspondencia_codigo_mes = {
     'jul25': 'jul-25',
     'ago25': 'ago-25',
     'sep25': 'sep-25',
+    'oct25': 'oct-25',
+    'nov25': 'nov-25',
+    'dic25': 'dic-25',
+    'ene26': 'ene-26',
+    'feb26': 'feb-26',
+    'mar26': 'mar-26',
+    'abr26': 'abr-26',
+    'may26': 'may-26',
+    'jun26': 'jun-26',
 }
 
 def _mes_str_to_date(mes_str: str) -> pd.Timestamp:
