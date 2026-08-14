@@ -141,6 +141,27 @@ def etapa_proceso(anio: int) -> None:
     calcula_cmg_promedio_horario(RAW_CMG, PROC_CMG)
     print("✓ CMg promedio horario calculado.")
 
+def etapa_limpieza() -> None:
+    _log("ETAPA 5 — LIMPIEZA")
+
+    carpetas = [
+        DESC_CP_POTENCIA,
+        DESC_SSCC,
+        DESC_CMG,
+        DESC_NC,
+    ]
+
+    total = 0
+    for carpeta in carpetas:
+        if not carpeta.exists():
+            continue
+        for archivo in carpeta.iterdir():
+            if archivo.is_file():
+                archivo.unlink()
+                print(f"  eliminado: {archivo.relative_to(BASE_DIR)}")
+                total += 1
+
+    print(f"✓ {total} archivo(s) eliminado(s).")
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
@@ -175,6 +196,8 @@ def main() -> None:
         etapa_extraccion()
         etapa_proceso(args.anio)
         etapa_actualizar_dashboard()
+        etapa_limpieza()    # ← solo en pipeline completo
+
     _log("PIPELINE COMPLETADO")
 
 
