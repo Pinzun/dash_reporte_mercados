@@ -25,3 +25,9 @@ env/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+
+# ── Carpetas de datos (estructura anterior) ───────────────────────────────────
+raw/
+Datos/
+data/
