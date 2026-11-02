@@ -17,7 +17,9 @@ echo.
 echo  [1] DESCARGA    Datos desde PLABACOM y coordinador.cl
 echo                  hacia data\raw (solo los archivos necesarios)
 echo  [2] PROCESO     Tablas para Power BI en data\final
-echo  [3] LIMPIEZA    Eliminacion de archivos temporales
+echo  [3] VALIDACION  Controles V01-V15; si hay ERROR se
+echo                  restaura data\final como estaba
+echo  [4] LIMPIEZA    Eliminacion de archivos temporales
 echo.
 echo  Insumo manual: informe de Potencia de Suficiencia
 echo  (InformeSUF*.xlsx) en data\raw\psuf, si hay uno nuevo.
@@ -81,8 +83,9 @@ if "%RC%"=="0" (
     echo  ================================================
     echo    ERROR en el pipeline.
     echo.
-    echo    Revisa los mensajes de arriba y contacta
-    echo    a Pablo si el problema persiste.
+    echo    Revisa los mensajes [ERROR] de arriba y
+    echo    contacta a Pablo si el problema persiste.
+    echo    data\final quedo como antes de esta corrida.
     echo    No actualices Power BI con esta corrida.
     echo  ================================================
 )

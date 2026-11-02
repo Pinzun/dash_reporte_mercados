@@ -6,9 +6,12 @@ Etapas:
   1. Descarga  → data/raw/<fuente>/   (PLABACOM y coordinador.cl; solo el archivo
                                        necesario de cada ZIP)
   2. Proceso   → data/final/<fuente>/ (CSV por año; solo se reemplazan los meses
-                                       que llegan). Los insumos cargados pasan a
-                                       data/raw/<fuente>/procesados/
-  3. Limpieza  → borra ZIPs completos de data/descargados/ (solo si hubo que bajarlos)
+                                       que llegan). Antes se respalda data/final
+                                       en la carpeta temporal local.
+  3. Validación (scripts/validar_salidas.py). Si hay [ERROR] o se interrumpe,
+                se restaura data/final y los insumos quedan en data/raw.
+                Si pasa, los insumos se mueven a data/raw/<fuente>/procesados/.
+  4. Limpieza  → borra ZIPs completos de data/descargados/ (solo si hubo que bajarlos)
 
 Insumo manual: Potencia de suficiencia (InformeSUF*.xlsx) en data/raw/psuf/.
 El refresh de Power BI se hace manualmente después de correr el pipeline.
@@ -24,12 +27,18 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import shutil
 import sys
+import tempfile
 import traceback
 from datetime import date
 from pathlib import Path
 
 BASE_DIR = Path(__file__).parent
+
+# Si un control bloqueante de validar_salidas falla, data/final vuelve a como
+# estaba antes de la corrida (Power BI no ve datos dañados).
+RESTAURAR_SI_FALLA_VALIDACION = True
 
 # ── Dependencias ──────────────────────────────────────────────────────────────
 # módulo a importar → paquete a instalar (versiones de requirements.txt)
@@ -79,7 +88,8 @@ def etapa_descarga(anio: int, mes: int) -> list[str]:
     return list(d.ARCHIVOS_NO_ENCONTRADOS)
 
 
-def etapa_proceso() -> None:
+def etapa_proceso(data_dir: Path | None = None) -> list[Path]:
+    """Procesa data/raw → data/final. Devuelve los insumos usados (aún en data/raw)."""
     from scripts.prepara_cmg import preparar_cmg
     from scripts.prepara_cp_potencia import preparar_cp_potencia
     from scripts.prepara_nivel_contratacion import preparar_nivel_contratacion
@@ -87,6 +97,7 @@ def etapa_proceso() -> None:
     from scripts.prepara_sscc import preparar_sscc
 
     _log("ETAPA 2 — PROCESO")
+    insumos: list[Path] = []
     for nombre, fn in (
         ("Costos marginales", preparar_cmg),
         ("Cuadros de pago potencia", preparar_cp_potencia),
@@ -95,13 +106,53 @@ def etapa_proceso() -> None:
         ("Nivel de contratación", preparar_nivel_contratacion),
     ):
         print(f"\n--- {nombre} ---")
-        fn()
+        insumos += fn(data_dir, mover=False)   # se mueven a procesados/ solo si la validación pasa
+    return insumos
+
+
+def procesar_y_validar(data_dir: Path | None = None) -> bool:
+    """
+    Respalda data/final, procesa, valida y:
+      - si todo está bien: mueve los insumos a procesados/ y borra el respaldo;
+      - si falla o se interrumpe: restaura data/final y deja los insumos en data/raw
+        para poder corregir y volver a correr.
+    """
+    from scripts.comun import DATA_DIR, mover_a_procesados
+    from scripts.validar_salidas import respaldar_final, restaurar_final, validar_salidas
+
+    # Respaldo en la carpeta temporal local, fuera de OneDrive: una carpeta
+    # sincronizada puede quedar bloqueada (WinError 5) mientras OneDrive la sube.
+    final_dir = (data_dir or DATA_DIR) / "final"
+    respaldo_dir = Path(tempfile.mkdtemp(prefix="dash_mercados_respaldo_"))
+    respaldar_final(final_dir, respaldo_dir)
+    try:
+        insumos = etapa_proceso(data_dir)
+    except BaseException:   # incluye Ctrl+C
+        print("\n[ERROR] El procesamiento se interrumpió; se restaura data/final.")
+        restaurar_final(final_dir, respaldo_dir)
+        raise
+
+    _log("ETAPA 3 — VALIDACIÓN")
+    if validar_salidas(data_dir):
+        mover_a_procesados(insumos)
+        shutil.rmtree(respaldo_dir, ignore_errors=True)
+        return True
+
+    print("\n[ERROR] La validación encontró errores bloqueantes (ver [ERROR] arriba).")
+    if RESTAURAR_SI_FALLA_VALIDACION:
+        restaurar_final(final_dir, respaldo_dir)
+        shutil.rmtree(respaldo_dir, ignore_errors=True)
+        print("        data/final quedó como antes de esta corrida y los insumos siguen en data/raw.")
+        print("        No refresques Power BI con esta corrida.")
+    else:
+        print(f"        data/final NO se restauró. Respaldo en: {respaldo_dir}")
+    return False
 
 
 def etapa_limpieza() -> None:
     from scripts.comun import DESCARGADOS_DIR
 
-    _log("ETAPA 3 — LIMPIEZA")
+    _log("ETAPA 4 — LIMPIEZA")
     total = 0
     for archivo in DESCARGADOS_DIR.rglob("*") if DESCARGADOS_DIR.exists() else []:
         if archivo.is_file():
@@ -160,8 +211,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if descarga:
             no_encontrados = etapa_descarga(args.anio, args.mes)
-        if proceso:
-            etapa_proceso()
+        if proceso and not procesar_y_validar():
+            return 1
         if descarga:
             etapa_limpieza()
     except KeyboardInterrupt:
