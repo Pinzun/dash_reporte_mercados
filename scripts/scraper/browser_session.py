@@ -1,35 +1,64 @@
+#!/usr/bin/env python3
+from __future__ import annotations
 
-from pathlib import Path
-from utils import log_info, log_warn
 import os
-from utils import _normalize_coordinador_host
+from pathlib import Path
+
+from utils import log_info, log_warn, _normalize_coordinador_host
+
+
+# ======================================================
+# Helpers: detección de browser instalado
+# ======================================================
+
+def _find_chrome_binary() -> str | None:
+    """Busca Chrome en ubicaciones estándar de Windows."""
+    candidates = [
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _find_edge_binary() -> str | None:
+    """Busca Microsoft Edge en ubicaciones estándar de Windows."""
+    candidates = [
+        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            return p
+    return None
+
+
 # ======================================================
 # Selenium: sesión reutilizable para todo un bloque
 # ======================================================
+
 class _BrowserSession:
     def __init__(self, download_dir: Path, headless: bool = False, debug: bool = True):
         self.download_dir = download_dir.resolve()
         self.headless = headless
         self.debug = debug
         self.driver = None
+        self._browser_type = None  # "chrome" o "edge"
 
     def __enter__(self):
-        from selenium import webdriver
-        from selenium.webdriver.chrome.options import Options as ChromeOptions
+        import os
+
+        # Workaround proxy SSL corporativo (MinEnergia)
+        os.environ['WDM_SSL_VERIFY'] = '0'
 
         self.download_dir.mkdir(parents=True, exist_ok=True)
-
-        opts = ChromeOptions()
-        opts.page_load_strategy = "eager"  # carga más rápida
-        if self.headless:
-            opts.add_argument("--headless=new")
-        opts.add_argument("--disable-gpu")
-        opts.add_argument("--no-sandbox")
-        opts.add_argument("--window-size=1366,768")
-        opts.add_argument("--disable-blink-features=AutomationControlled")
-        if not self.headless:
-            # visible por defecto; cerraremos en __exit__ salvo KEEP_CHROME_OPEN=1
-            opts.add_experimental_option("detach", True)
 
         prefs = {
             "download.default_directory": str(self.download_dir),
@@ -37,40 +66,94 @@ class _BrowserSession:
             "download.directory_upgrade": True,
             "safebrowsing.enabled": True,
         }
-        opts.add_experimental_option("prefs", prefs)
 
-        self.driver = webdriver.Chrome(options=opts)
+        chrome_bin = _find_chrome_binary()
+        edge_bin = _find_edge_binary()
 
-        # “Sembrar” cookies con reintentos
+        if chrome_bin:
+            log_info(f"Usando Chrome: {chrome_bin}")
+            self._browser_type = "chrome"
+            self.driver = self._init_chrome(chrome_bin, prefs)
+        elif edge_bin:
+            log_info(f"Chrome no encontrado. Usando Edge: {edge_bin}")
+            self._browser_type = "edge"
+            self.driver = self._init_edge(edge_bin, prefs)
+        else:
+            raise RuntimeError(
+                "No se encontró Chrome ni Edge instalados. "
+                "Instala Google Chrome en esta máquina."
+            )
+
         try:
-            ok = self._safe_get("https://www.coordinador.cl/")
+            self.driver.get("https://www.coordinador.cl/")
             import time; time.sleep(1.0)
-            if not ok:
-                log_warn("No se pudo abrir la home tras reintentos (seguimos).")
         except Exception as e:
             log_warn(f"No se pudo abrir home coordinador.cl: {e}")
 
         return self
 
+    def _init_chrome(self, binary_path: str, prefs: dict):
+        from selenium import webdriver
+        from selenium.webdriver.chrome.options import Options as ChromeOptions
+        from selenium.webdriver.chrome.service import Service
+        from webdriver_manager.chrome import ChromeDriverManager
+
+        opts = ChromeOptions()
+        opts.binary_location = binary_path
+        opts.page_load_strategy = "eager"
+        if self.headless:
+            opts.add_argument("--headless=new")
+        opts.add_argument("--disable-gpu")
+        opts.add_argument("--no-sandbox")
+        opts.add_argument("--window-size=1366,768")
+        opts.add_argument("--disable-blink-features=AutomationControlled")
+        if not self.headless:
+            opts.add_experimental_option("detach", True)
+        opts.add_experimental_option("prefs", prefs)
+
+        service = Service(ChromeDriverManager().install())
+        return webdriver.Chrome(service=service, options=opts)
+
+    def _init_edge(self, binary_path: str, prefs: dict):
+        from selenium import webdriver
+        from selenium.webdriver.edge.options import Options as EdgeOptions
+        from selenium.webdriver.edge.service import Service as EdgeService
+        from webdriver_manager.microsoft import EdgeChromiumDriverManager
+
+        opts = EdgeOptions()
+        opts.binary_location = binary_path
+        opts.page_load_strategy = "eager"
+        if self.headless:
+            opts.add_argument("--headless=new")
+        opts.add_argument("--disable-gpu")
+        opts.add_argument("--no-sandbox")
+        opts.add_argument("--window-size=1366,768")
+        opts.add_argument("--disable-blink-features=AutomationControlled")
+        if not self.headless:
+            opts.add_experimental_option("detach", True)
+        opts.add_experimental_option("prefs", prefs)
+
+        service = EdgeService(EdgeChromiumDriverManager().install())
+        return webdriver.Edge(service=service, options=opts)
+
     def __exit__(self, exc_type, exc, tb):
-        # Cerrar siempre al terminar, salvo que se pida mantenerlo
         keep_open = os.environ.get("KEEP_CHROME_OPEN", "0") == "1"
         if self.driver and not keep_open:
             try:
                 self.driver.quit()
-                log_info("Ventana de Chrome cerrada correctamente.")
+                log_info("Ventana del browser cerrada correctamente.")
             except Exception as e:
-                log_warn(f"No se pudo cerrar Chrome: {e}")
+                log_warn(f"No se pudo cerrar el browser: {e}")
 
     def _safe_get(self, url: str, max_tries: int = 4) -> bool:
-        """driver.get con reintentos y normalización de host (maneja ERR_NAME_NOT_RESOLVED)."""
+        """driver.get con reintentos y normalización de host."""
         import time
         from selenium.common.exceptions import WebDriverException
 
         url = _normalize_coordinador_host(url)
 
         def _backoff(i: int) -> float:
-            return 0.5 * (i + 1)  # 0.5, 1.0, 1.5…
+            return 0.5 * (i + 1)
 
         for i in range(max_tries):
             try:
@@ -92,7 +175,6 @@ class _BrowserSession:
         from urllib.parse import urlparse
         import time
 
-        # Ir a la carpeta del recurso (mejor referer)
         try:
             p = urlparse(url)
             dir_url = f"{p.scheme}://{p.netloc}/" + "/".join(p.path.split("/")[:-1]) + "/"
@@ -103,13 +185,11 @@ class _BrowserSession:
         except Exception:
             pass
 
-        # Abrir archivo con reintentos
         ok = self._safe_get(url)
         if not ok:
             log_warn(f"No se pudo abrir el archivo (GET) tras reintentos: {url}")
             return None
 
-        # Esperar a que aparezca el archivo (zip/xlsx)
         inicio = time.time()
         timeout = 240
         elegido: Path | None = None
@@ -123,8 +203,10 @@ class _BrowserSession:
                 break
 
         if not elegido:
-            candidates = [p for p in self.download_dir.glob("*.zip")] + \
-                         [p for p in self.download_dir.glob("*.xlsx")]
+            candidates = (
+                list(self.download_dir.glob("*.zip")) +
+                list(self.download_dir.glob("*.xlsx"))
+            )
             if candidates:
                 elegido = max(candidates, key=lambda p: p.stat().st_mtime)
 

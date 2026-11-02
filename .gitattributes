@@ -1,0 +1,6 @@
+# Normaliza saltos de linea: el repositorio guarda LF; Windows puede trabajar con CRLF
+* text=auto
+*.bat text eol=crlf
+*.py text
+*.md text
+*.txt text

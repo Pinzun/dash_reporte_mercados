@@ -21,7 +21,6 @@ from datetime import date
 from pathlib import Path
 import msal
 import requests as req
-from config import TENANT_ID, CLIENT_ID, CLIENT_SECRET, WORKSPACE_ID, DATASET_ID
 
 # ── Rutas base ────────────────────────────────────────────────────────────────
 BASE_DIR          = Path(__file__).parent
@@ -73,35 +72,6 @@ def _log(msg: str) -> None:
 
 
 # ── Etapas del pipeline ───────────────────────────────────────────────────────
-
-def etapa_actualizar_dashboard() -> None:
-    _log("ETAPA 4 — REFRESH POWER BI SERVICE")
-
-    app = msal.ConfidentialClientApplication(
-        CLIENT_ID,
-        authority=f"https://login.microsoftonline.com/{TENANT_ID}",
-        client_credential=CLIENT_SECRET,
-    )
-    token = app.acquire_token_for_client(
-        scopes=["https://analysis.windows.net/powerbi/api/.default"]
-    )
-
-    if "access_token" not in token:
-        print(f"✗ Error al obtener token: {token.get('error_description')}")
-        return
-
-    url = (f"https://api.powerbi.com/v1.0/myorg/groups/"
-           f"{WORKSPACE_ID}/datasets/{DATASET_ID}/refreshes")
-    r = req.post(
-        url,
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        json={"notifyOption": "NoNotification"},
-    )
-
-    if r.status_code == 202:
-        print("✓ Refresh disparado correctamente en Power BI Service.")
-    else:
-        print(f"✗ Error {r.status_code}: {r.text}")
 
 def etapa_descarga(anio: int, mes: int) -> None:
     _log(f"ETAPA 1 — DESCARGA ({anio}-{mes:02d})")
@@ -190,12 +160,10 @@ def main() -> None:
         etapa_extraccion()
     elif args.solo_procesar:
         etapa_proceso(args.anio)
-        etapa_actualizar_dashboard()
     else:
         etapa_descarga(args.anio, args.mes)
         etapa_extraccion()
         etapa_proceso(args.anio)
-        etapa_actualizar_dashboard()
         etapa_limpieza()    # ← solo en pipeline completo
 
     _log("PIPELINE COMPLETADO")
