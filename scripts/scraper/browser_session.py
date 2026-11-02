@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from utils import log_info, log_warn, _normalize_coordinador_host
+from scripts.scraper.utils import log_info, log_warn, _normalize_coordinador_host
 
 
 # ======================================================

@@ -2,23 +2,23 @@
 """
 descargador.py
 ==============
-Descarga todos los recursos requeridos por el dashboard de mercados:
+Descarga los insumos del dashboard de mercados y los deja en data/raw/<fuente>/:
 
-  PLABACOM (S3):
-    - Transferencias económicas (cuadros de pago energía)
-    - Suficiencia de potencia
-    - Balance SSCC
+  PLABACOM (S3) — se extrae solo el archivo necesario de cada ZIP (ver extractor.py):
+    - Transferencias económicas (03 Bases de Datos) → raw/cmg/cmgAAMM_15min_formateado.csv
+    - Balance de potencia (Balance_Psuf, def o pre)  → raw/cp_potencia/BPre Cuadro de Pago_*.xlsm
+    - Balance SSCC (def)                             → raw/sscc/1_CUADROS_PAGO_SSCC_AAMM_def.xlsm
 
   Coordinador.cl (wp-content):
-    - Nivel de contratación (Excel mensual)
-    - CMG Real (ZIPs diarios → fuente de cmg_AAMM_15min_formateado)
+    - Nivel de contratación (Excel mensual)          → raw/nivel_contratacion/
+    - CMG Real (ZIPs diarios; no los usa el pipeline, solo CLI)
 
-Uso CLI:
-  python descargador.py te    --anio 2026 --mes 6
-  python descargador.py psuf  --anio 2026 --mes 6
-  python descargador.py sscc  --anio 2026 --mes 6
-  python descargador.py nc    --anio 2026 --mes 6
-  python descargador.py cmg   --inicio 2026-06-01 --fin 2026-06-30
+Uso CLI (desde la carpeta del proyecto):
+  python -m scripts.scraper.descargador te    --anio 2026 --mes 6
+  python -m scripts.scraper.descargador psuf  --anio 2026 --mes 6
+  python -m scripts.scraper.descargador sscc  --anio 2026 --mes 6
+  python -m scripts.scraper.descargador nc    --anio 2026 --mes 6
+  python -m scripts.scraper.descargador cmg   --inicio 2026-06-01 --fin 2026-06-30
 """
 from __future__ import annotations
 
@@ -32,13 +32,9 @@ from urllib.parse import quote, unquote
 
 import requests
 
-import sys
-from pathlib import Path
-
-# Agrega la carpeta del script al path para resolver utils y browser_session
-sys.path.insert(0, str(Path(__file__).parent))
-
-from utils import (
+from scripts.comun import DESCARGADOS_DIR, raw_dir
+from scripts.scraper.extractor import extraer_desde_url
+from scripts.scraper.utils import (
     BROWSER_HEADERS,
     log_error,
     log_info,
@@ -51,7 +47,7 @@ from utils import (
     nombre_archivo_transferencias_economicas,
     construye_plabacom_url,
 )
-from browser_session import _BrowserSession
+from scripts.scraper.browser_session import _BrowserSession
 
 # ======================================================
 # Estado global
@@ -198,85 +194,85 @@ def _buscar_mes_disponible(
 def descargar_lote_plabacom(
     anio: int,
     mes: int,
-    carpeta: Path = Path("raw/cp_potencia"),
-    max_retro: int = 12,
-) -> None:
+    base: Path | None = None,
+    max_retro: int = 0,
+) -> list[Path]:
     """
-    Descarga los ZIPs de transferencias económicas desde PLABACOM.
-    Busca hacia atrás si el mes solicitado no está disponible.
+    Extrae el CSV de CMg 15 minutos desde el ZIP "03 Bases de Datos" de
+    transferencias económicas (Energia/Definitivo) → raw/cmg/.
+
+    Solo el mes pedido (max_retro=0). Con max_retro>0 busca hacia atrás,
+    pero avisa: usar otro mes puede confundir la actualización.
     """
     inicio = datetime.now()
-    log_info(f"Transferencias económicas — buscando desde {anio}-{mes:02d}...")
+    log_info(f"Transferencias económicas (CMg) — {anio}-{mes:02d}...")
 
-    def _probe_url(a: int, m: int) -> str:
+    def _url(a: int, m: int, prefijo: str) -> str:
         cod = f"{str(a)[-2:]}{m:02d}"
-        return construye_plabacom_url(
-            nombre_archivo_transferencias_economicas("01 Resultados", cod), a, m
-        )
+        return construye_plabacom_url(nombre_archivo_transferencias_economicas(prefijo, cod), a, m)
 
-    hallado = _buscar_mes_disponible(anio, mes, _probe_url, max_retro)
+    hallado = _buscar_mes_disponible(anio, mes, lambda a, m: _url(a, m, PREFIJOS_TE[0]), max_retro + 1)
     if not hallado:
-        log_error("No se encontró ningún mes disponible para Transferencias.")
-        return
+        log_error(f"No se encontró '{PREFIJOS_TE[0]}' para {anio}-{mes:02d} (Energia/Definitivo).")
+        ARCHIVOS_NO_ENCONTRADOS.append(f"CMg (03 Bases de Datos) {anio}-{mes:02d}")
+        return []
 
     anio_ok, mes_ok = hallado
     if (anio_ok, mes_ok) != (anio, mes):
         log_warn(f"No hay datos para {anio}-{mes:02d}. Usando {anio_ok}-{mes_ok:02d}.")
 
-    cod = f"{str(anio_ok)[-2:]}{mes_ok:02d}"
     _prioridad_descarga()
-
-    urls = [
-        construye_plabacom_url(
-            nombre_archivo_transferencias_economicas(p, cod), anio_ok, mes_ok
-        )
-        for p in PREFIJOS_TE
-    ]
-
-    _descargar_en_paralelo(urls, carpeta, max_workers=3)
+    salidas: list[Path] = []
+    for p in PREFIJOS_TE:
+        salidas += extraer_desde_url(_url(anio_ok, mes_ok, p), base)
     log_info(f"Transferencias OK en {datetime.now() - inicio}")
+    return salidas
 
 
 # ======================================================
 # PLABACOM — Suficiencia de potencia
 # ======================================================
 
-def _psuf_url(anio: int, mes: int, version: int = 1) -> str:
+ESTADOS_PLABACOM = (("Definitivo", "def"), ("Preliminar", "pre"))
+
+
+def _psuf_url(anio: int, mes: int, version: int = 1, estado: str = "Definitivo") -> str:
+    sufijo = dict(ESTADOS_PLABACOM)[estado]
     cod    = f"{str(anio)[-2:]}{mes:02d}"
-    nombre = f"Balance_Psuf_{cod}_def.zip"
-    path   = f"PLABACOM/{anio}/{_carpeta_mes(mes)}/Potencia/Definitivo/v_{version}/{nombre}"
+    nombre = f"Balance_Psuf_{cod}_{sufijo}.zip"
+    path   = f"PLABACOM/{anio}/{_carpeta_mes(mes)}/Potencia/{estado}/v_{version}/{nombre}"
     return f"https://cen-plabacom.s3.amazonaws.com/{quote(path, safe='/')}"
+
+
+def _buscar_version(fn_url, max_version: int, etiqueta: str) -> str | None:
+    """Prueba Definitivo y luego Preliminar, de la versión más alta a la v_1."""
+    for estado, _ in ESTADOS_PLABACOM:
+        for v in range(max_version, 0, -1):
+            url = fn_url(estado, v)
+            if _probe_ok(url):
+                log_info(f"[{etiqueta}] → {estado} v_{v} disponible")
+                return url
+    return None
 
 
 def descargar_suficiencia_potencia(
     anio: int,
     mes: int,
-    carpeta: Path = Path("raw/cp_potencia"),
+    base: Path | None = None,
     max_version: int = 5,
-) -> None:
+) -> list[Path]:
     """
-    Descarga el ZIP de suficiencia de potencia desde PLABACOM.
-    Busca la versión más alta disponible (v_5 → v_1).
-
-    OJO (README): mantener solo un archivo por año en la carpeta —
-    el más reciente. Borrar manualmente versiones anteriores del mismo año.
+    Extrae el cuadro de pago mensual de potencia (BPre Cuadro de Pago_*.xlsm)
+    desde el ZIP Balance_Psuf del mes → raw/cp_potencia/.
+    Usa el Definitivo si existe; si no, el Preliminar (versión más alta).
     """
-    log_info(f"Suficiencia potencia — {anio}-{mes:02d}...")
-
-    url_encontrada = None
-    for v in range(max_version, 0, -1):
-        url = _psuf_url(anio, mes, version=v)
-        if _probe_ok(url):
-            log_info(f"[psuf] {anio}-{mes:02d} → v_{v} disponible")
-            url_encontrada = url
-            break
-
-    if not url_encontrada:
-        log_error(f"No se encontró suficiencia de potencia para {anio}-{mes:02d}.")
-        ARCHIVOS_NO_ENCONTRADOS.append(f"Psuf_{anio}{mes:02d}")
-        return
-
-    _requests_download(url_encontrada, carpeta)
+    log_info(f"Balance de potencia — {anio}-{mes:02d}...")
+    url = _buscar_version(lambda e, v: _psuf_url(anio, mes, v, e), max_version, f"psuf {anio}-{mes:02d}")
+    if not url:
+        log_error(f"No se encontró balance de potencia para {anio}-{mes:02d}.")
+        ARCHIVOS_NO_ENCONTRADOS.append(f"Balance_Psuf {anio}-{mes:02d}")
+        return []
+    return extraer_desde_url(url, base)
 
 
 # ======================================================
@@ -293,10 +289,13 @@ def _sscc_url(anio: int, mes: int, version: int = 1) -> str:
 def descargar_sscc(
     anio: int,
     mes: int,
-    carpeta: Path = Path("raw/sscc"),
+    base: Path | None = None,
     max_version: int = 5,
-) -> None:
-    """Descarga el ZIP del balance SSCC desde PLABACOM."""
+) -> list[Path]:
+    """
+    Extrae 1_CUADROS_PAGO_SSCC_AAMM_def.xlsm del ZIP Balance_SSCC (Definitivo,
+    versión más alta) → raw/sscc/. Solo definitivo, como el dashboard hasta ahora.
+    """
     log_info(f"Balance SSCC — {anio}-{mes:02d}...")
 
     url_encontrada = None
@@ -308,11 +307,11 @@ def descargar_sscc(
             break
 
     if not url_encontrada:
-        log_error(f"No se encontró balance SSCC para {anio}-{mes:02d}.")
-        ARCHIVOS_NO_ENCONTRADOS.append(f"SSCC_{anio}{mes:02d}")
-        return
+        log_error(f"No se encontró balance SSCC definitivo para {anio}-{mes:02d}.")
+        ARCHIVOS_NO_ENCONTRADOS.append(f"Balance_SSCC {anio}-{mes:02d}")
+        return []
 
-    _requests_download(url_encontrada, carpeta)
+    return extraer_desde_url(url_encontrada, base)
 
 
 # ======================================================
@@ -362,17 +361,17 @@ def _resolver_nc_url(anio: int, mes: int, max_version: int = 5) -> str | None:
 def descargar_nivel_contratacion(
     anio: int,
     mes: int,
-    carpeta: Path = Path("raw/nivel_contratacion"),
+    base: Path | None = None,
     max_version: int = 5,
-) -> None:
-    """Descarga el Excel de Nivel de Contratación. Busca la versión más alta disponible."""
+) -> list[Path]:
+    """Descarga el Excel de Nivel de Contratación (versión más alta) → raw/nivel_contratacion/."""
     log_info(f"Nivel de Contratación — {anio}-{mes:02d}...")
     url = _resolver_nc_url(anio, mes, max_version=max_version)
     if not url:
         log_error(f"No se encontró Nivel de Contratación para {anio}-{mes:02d}.")
-        ARCHIVOS_NO_ENCONTRADOS.append(f"NC_{anio}{mes:02d}")
-        return
-    _descargar_bloque_con_fallback([url], carpeta, max_workers=1)
+        ARCHIVOS_NO_ENCONTRADOS.append(f"Nivel de contratación {anio}-{mes:02d}")
+        return []
+    return _descargar_bloque_con_fallback([url], raw_dir("nivel_contratacion", base), max_workers=1)
 
 
 # ======================================================
@@ -467,55 +466,43 @@ def main():
     p = argparse.ArgumentParser(description="Descargador — Dashboard Mercados")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    p_te = sub.add_parser("te", help="Transferencias económicas PLABACOM (mes)")
+    p_te = sub.add_parser("te", help="CMg desde transferencias económicas PLABACOM (mes)")
     p_te.add_argument("--anio",        type=int,  required=True)
     p_te.add_argument("--mes",         type=int,  required=True)
-    p_te.add_argument("--carpeta", type=Path,
-        default=Path("data/descargados/cp_potencia"))
-    p_te.add_argument("--max-retro",   type=int,  default=12)
+    p_te.add_argument("--max-retro",   type=int,  default=0)
 
-    p_psuf = sub.add_parser("psuf", help="Suficiencia de potencia PLABACOM (mes)")
+    p_psuf = sub.add_parser("psuf", help="Cuadro de pago de potencia PLABACOM (mes)")
     p_psuf.add_argument("--anio",        type=int,  required=True)
     p_psuf.add_argument("--mes",         type=int,  required=True)
-    p_psuf.add_argument("--carpeta", type=Path,
-            default=Path("data/descargados/cp_potencia"))
     p_psuf.add_argument("--max-version", type=int,  default=5)
 
-    p_sscc = sub.add_parser("sscc", help="Balance SSCC PLABACOM (mes)")
+    p_sscc = sub.add_parser("sscc", help="Cuadro de pagos SSCC PLABACOM (mes)")
     p_sscc.add_argument("--anio",        type=int,  required=True)
     p_sscc.add_argument("--mes",         type=int,  required=True)
-    p_sscc.add_argument("--carpeta", type=Path,
-            default=Path("data/descargados/sscc"))
     p_sscc.add_argument("--max-version", type=int,  default=5)
 
     p_nc = sub.add_parser("nc", help="Nivel de Contratación coordinador.cl (mes)")
     p_nc.add_argument("--anio",          type=int,  required=True)
     p_nc.add_argument("--mes",           type=int,  required=True)
-    p_nc.add_argument("--carpeta", type=Path,
-            default=Path("data/descargados/nivel_contratacion"))
     p_nc.add_argument("--max-version",   type=int,  default=5)
 
-    p_cmg = sub.add_parser("cmg", help="CMG Real ZIPs diarios coordinador.cl (rango)")
+    p_cmg = sub.add_parser("cmg", help="CMG Real ZIPs diarios coordinador.cl (rango; no lo usa el pipeline)")
     p_cmg.add_argument("--inicio",       type=str,  required=True, help="YYYY-MM-DD")
     p_cmg.add_argument("--fin",          type=str,  required=True, help="YYYY-MM-DD")
-    p_cmg.add_argument("--carpeta", type=Path,
-            default=Path("data/descargados/cmg"))
+    p_cmg.add_argument("--carpeta", type=Path, default=DESCARGADOS_DIR / "cmg_diario")
     p_cmg.add_argument("--workers",      type=int,  default=4)
-    p_cmg.add_argument("--max-shift",    type=int,  default=2) 
-
-    
-
+    p_cmg.add_argument("--max-shift",    type=int,  default=2)
 
     args = p.parse_args()
 
     if args.cmd == "te":
-        descargar_lote_plabacom(args.anio, args.mes, args.carpeta, args.max_retro)
+        descargar_lote_plabacom(args.anio, args.mes, max_retro=args.max_retro)
     elif args.cmd == "psuf":
-        descargar_suficiencia_potencia(args.anio, args.mes, args.carpeta, args.max_version)
+        descargar_suficiencia_potencia(args.anio, args.mes, max_version=args.max_version)
     elif args.cmd == "sscc":
-        descargar_sscc(args.anio, args.mes, args.carpeta, args.max_version)
+        descargar_sscc(args.anio, args.mes, max_version=args.max_version)
     elif args.cmd == "nc":
-        descargar_nivel_contratacion(args.anio, args.mes, args.carpeta, args.max_version)
+        descargar_nivel_contratacion(args.anio, args.mes, max_version=args.max_version)
     elif args.cmd == "cmg":
         ini = datetime.strptime(args.inicio, "%Y-%m-%d").date()
         fin = datetime.strptime(args.fin,    "%Y-%m-%d").date()

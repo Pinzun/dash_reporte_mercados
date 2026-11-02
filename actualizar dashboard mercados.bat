@@ -15,9 +15,12 @@ echo.
 echo  Este script ejecuta el pipeline completo:
 echo.
 echo  [1] DESCARGA    Datos desde PLABACOM y coordinador.cl
-echo  [2] EXTRACCION  Archivos relevantes desde los ZIPs
-echo  [3] PROCESO     Calculo de tablas para Power BI
-echo  [4] LIMPIEZA    Eliminacion de archivos temporales
+echo                  hacia data\raw (solo los archivos necesarios)
+echo  [2] PROCESO     Tablas para Power BI en data\final
+echo  [3] LIMPIEZA    Eliminacion de archivos temporales
+echo.
+echo  Insumo manual: informe de Potencia de Suficiencia
+echo  (InformeSUF*.xlsx) en data\raw\psuf, si hay uno nuevo.
 echo.
 echo  Al terminar, el refresh de Power BI se hace a mano.
 echo.
