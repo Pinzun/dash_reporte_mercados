@@ -1,5 +1,5 @@
 @echo off
-:: actualizar_dashboard.bat
+:: actualizar dashboard mercados.bat
 :: Dashboard Mercados Electricos - DME
 :: Doble clic para actualizar los datos.
 
@@ -17,16 +17,30 @@ echo.
 echo  [1] DESCARGA    Datos desde PLABACOM y coordinador.cl
 echo  [2] EXTRACCION  Archivos relevantes desde los ZIPs
 echo  [3] PROCESO     Calculo de tablas para Power BI
-echo  [4] REFRESH     Actualizacion automatica del Dashboard
-echo  [5] LIMPIEZA    Eliminacion de archivos temporales
+echo  [4] LIMPIEZA    Eliminacion de archivos temporales
 echo.
+echo  Al terminar, el refresh de Power BI se hace a mano.
+echo.
+
+where python >nul 2>&1
+if errorlevel 1 (
+    color 4F
+    echo  [ERROR] No se encontro Python de Windows en el PATH.
+    echo          Instala Python 3.12 desde python.org y vuelve a intentar.
+    echo.
+    pause
+    exit /b 1
+)
+
 echo  -----------------------------------------------
 echo  Ingresa el MES y ANO a procesar:
 echo  -----------------------------------------------
 echo.
 
-set /p MES=  Mes (1-12): 
-set /p ANO=  Ano (ej: 2026): 
+set "MES="
+set "ANO="
+set /p MES=  Mes (1-12):
+set /p ANO=  Ano (ej: 2026):
 
 echo.
 echo  -----------------------------------------------
@@ -47,16 +61,17 @@ echo.
 
 cd /d "%~dp0"
 python main.py --anio %ANO% --mes %MES%
+set "RC=%ERRORLEVEL%"
 
 echo.
-if %ERRORLEVEL% == 0 (
+if "%RC%"=="0" (
     color 2F
     echo  ================================================
     echo    OK - Pipeline completado exitosamente.
     echo.
-    echo    El Dashboard en Power BI Service se esta
-    echo    actualizando. Puede tardar unos minutos
-    echo    en reflejar los nuevos datos.
+    echo    Siguiente paso: abrir reporte_mercados.pbip,
+    echo    presionar Actualizar y publicar en Power BI
+    echo    Service.
     echo  ================================================
 ) else (
     color 4F
@@ -65,8 +80,10 @@ if %ERRORLEVEL% == 0 (
     echo.
     echo    Revisa los mensajes de arriba y contacta
     echo    a Pablo si el problema persiste.
+    echo    No actualices Power BI con esta corrida.
     echo  ================================================
 )
 
 echo.
 pause
+exit /b %RC%
