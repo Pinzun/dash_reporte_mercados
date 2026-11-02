@@ -76,15 +76,16 @@ def _log(msg: str) -> None:
 # Los imports de scripts propios van dentro de cada etapa: así la revisión de
 # dependencias corre antes de que falle un import (pandas, requests, selenium).
 
-def etapa_descarga(anio: int, mes: int) -> list[str]:
+def etapa_descarga(anio: int, mes: int, data_dir: Path | None = None) -> list[str]:
     """Descarga los insumos del mes a data/raw/. Devuelve los recursos no encontrados."""
     from scripts.scraper import descargador as d
 
     _log(f"ETAPA 1 — DESCARGA ({anio}-{mes:02d})")
-    d.descargar_lote_plabacom(anio, mes)         # CMg (03 Bases de Datos)
-    d.descargar_suficiencia_potencia(anio, mes)  # Cuadro de pago potencia
-    d.descargar_sscc(anio, mes)                  # Cuadro de pagos SSCC
-    d.descargar_nivel_contratacion(anio, mes)    # Nivel de contratación
+    d.ARCHIVOS_NO_ENCONTRADOS.clear()
+    d.descargar_lote_plabacom(anio, mes, data_dir)         # CMg (03 Bases de Datos)
+    d.descargar_suficiencia_potencia(anio, mes, data_dir)  # Cuadro de pago potencia
+    d.descargar_sscc(anio, mes, data_dir)                  # Cuadro de pagos SSCC
+    d.descargar_nivel_contratacion(anio, mes, data_dir)    # Nivel de contratación
     return list(d.ARCHIVOS_NO_ENCONTRADOS)
 
 
@@ -149,15 +150,16 @@ def procesar_y_validar(data_dir: Path | None = None) -> bool:
     return False
 
 
-def etapa_limpieza() -> None:
-    from scripts.comun import DESCARGADOS_DIR
+def etapa_limpieza(data_dir: Path | None = None) -> None:
+    from scripts.comun import DATA_DIR
 
     _log("ETAPA 4 — LIMPIEZA")
+    descargados = (data_dir or DATA_DIR) / "descargados"
     total = 0
-    for archivo in DESCARGADOS_DIR.rglob("*") if DESCARGADOS_DIR.exists() else []:
+    for archivo in descargados.rglob("*") if descargados.exists() else []:
         if archivo.is_file():
             archivo.unlink()
-            print(f"  eliminado: {archivo.relative_to(BASE_DIR)}")
+            print(f"  eliminado: {archivo.name}")
             total += 1
     print(f"✓ {total} archivo(s) eliminado(s).")
 
@@ -176,8 +178,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Devuelve el código de salida: 0 OK, 1 error."""
+def main(argv: list[str] | None = None, data_dir: Path | None = None) -> int:
+    """Devuelve el código de salida: 0 OK, 1 error. `data_dir` solo para pruebas."""
     try:
         args = _parse_args(argv)
     except SystemExit as e:          # argparse: argumentos inválidos o --help
@@ -205,16 +207,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     from scripts.comun import asegurar_carpetas
-    asegurar_carpetas()
+    asegurar_carpetas(data_dir)
     no_encontrados: list[str] = []
 
     try:
         if descarga:
-            no_encontrados = etapa_descarga(args.anio, args.mes)
-        if proceso and not procesar_y_validar():
+            no_encontrados = etapa_descarga(args.anio, args.mes, data_dir)
+        if proceso and not procesar_y_validar(data_dir):
             return 1
         if descarga:
-            etapa_limpieza()
+            etapa_limpieza(data_dir)
     except KeyboardInterrupt:
         print("\n[ERROR] Proceso interrumpido por el usuario.")
         return 1

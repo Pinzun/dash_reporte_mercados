@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# Pruebas automáticas (python -m pytest tests/)
+pytest==9.2.0

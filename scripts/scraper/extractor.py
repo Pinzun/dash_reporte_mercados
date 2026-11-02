@@ -199,7 +199,7 @@ def extraer_desde_url(url: str, base: Path | None = None,
             return extraer_de_zipfile(zf, nombre_zip, base)
     except RangoNoSoportado as e:
         log_warn(f"El servidor no acepta descarga parcial ({e}); se descarga el ZIP completo.")
-    carpeta = carpeta_descarga or DESCARGADOS_DIR
+    carpeta = carpeta_descarga or ((base / "descargados") if base else DESCARGADOS_DIR)
     ruta = _requests_download(url, carpeta)
     return extraer_zip(ruta, base) if ruta else []
 
