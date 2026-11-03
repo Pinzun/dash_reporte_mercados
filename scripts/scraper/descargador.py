@@ -213,7 +213,7 @@ def descargar_lote_plabacom(
 
     hallado = _buscar_mes_disponible(anio, mes, lambda a, m: _url(a, m, PREFIJOS_TE[0]), max_retro + 1)
     if not hallado:
-        log_error(f"No se encontró '{PREFIJOS_TE[0]}' para {anio}-{mes:02d} (Energia/Definitivo).")
+        log_warn(f"No publicado aún o no encontrado: '{PREFIJOS_TE[0]}' para {anio}-{mes:02d} (Energia/Definitivo).")
         ARCHIVOS_NO_ENCONTRADOS.append(f"CMg (03 Bases de Datos) {anio}-{mes:02d}")
         return []
 
@@ -269,7 +269,7 @@ def descargar_suficiencia_potencia(
     log_info(f"Balance de potencia — {anio}-{mes:02d}...")
     url = _buscar_version(lambda e, v: _psuf_url(anio, mes, v, e), max_version, f"psuf {anio}-{mes:02d}")
     if not url:
-        log_error(f"No se encontró balance de potencia para {anio}-{mes:02d}.")
+        log_warn(f"No publicado aún o no encontrado: balance de potencia para {anio}-{mes:02d}.")
         ARCHIVOS_NO_ENCONTRADOS.append(f"Balance_Psuf {anio}-{mes:02d}")
         return []
     return extraer_desde_url(url, base)
@@ -307,7 +307,7 @@ def descargar_sscc(
             break
 
     if not url_encontrada:
-        log_error(f"No se encontró balance SSCC definitivo para {anio}-{mes:02d}.")
+        log_warn(f"No publicado aún o no encontrado: balance SSCC definitivo para {anio}-{mes:02d}.")
         ARCHIVOS_NO_ENCONTRADOS.append(f"Balance_SSCC {anio}-{mes:02d}")
         return []
 
@@ -368,7 +368,7 @@ def descargar_nivel_contratacion(
     log_info(f"Nivel de Contratación — {anio}-{mes:02d}...")
     url = _resolver_nc_url(anio, mes, max_version=max_version)
     if not url:
-        log_error(f"No se encontró Nivel de Contratación para {anio}-{mes:02d}.")
+        log_warn(f"No publicado aún o no encontrado: Nivel de Contratación para {anio}-{mes:02d}.")
         ARCHIVOS_NO_ENCONTRADOS.append(f"Nivel de contratación {anio}-{mes:02d}")
         return []
     return _descargar_bloque_con_fallback([url], raw_dir("nivel_contratacion", base), max_workers=1)

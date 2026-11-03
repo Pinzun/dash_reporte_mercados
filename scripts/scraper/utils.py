@@ -20,7 +20,7 @@ def log_error(msg: str):
     print(f"{prefix} {msg}")
 
 def log_warn(msg: str):
-    prefix = "[⚠ WARN]" if _utf8_capable() else "[WARN]"
+    prefix = "[⚠ AVISO]" if _utf8_capable() else "[AVISO]"
     print(f"{prefix} {msg}")
 
 

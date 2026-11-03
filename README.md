@@ -219,6 +219,7 @@ Hay dos tipos de archivo y **no significan lo mismo**:
 - **Un informe por año** (hoja `Resumen`): `DEF` gana a `PRO`; entre `PRO`, el de `AAMM` más reciente; luego la versión más alta. El año se reemplaza completo, salvo que ya tenga un `DEF` y llegue un `PRO`.
 - `AA` del nombre (`InformeSUF25…`) es el año del informe.
 - `tecnologia_grupo` = homologación de `TECNOLOGÍA` con `raw\diccionarios\Homologación potencia.xlsx` (`Tec1` → `Tecnología`). Las tecnologías nuevas se avisan (V13) y se agregan al diccionario.
+- **Columna de PSUF:** `PSUF`; si no existe, `PSUF DEF`. Los informes `PRO` recientes del CEN traen `PSUF PRE` y `PSUF DEF`; el dashboard usa `PSUF DEF` (verificado: `InformeSUF26_PRO_2606` coincide fila a fila, 11.872,8 MW; `PSUF PRE` suma 20.802,5 MW).
 - Se omiten filas sin PSUF numérico.
 - `PSuficiencia_Pre*.xlsx` (del ZIP del balance) es otra planilla de cálculo y no se usa.
 
@@ -311,7 +312,7 @@ python -m pip install --user -r requirements-dev.txt     (solo la primera vez)
 python -m pytest tests/
 ```
 
-Resultado esperado: `60 passed` en unos segundos.
+Resultado esperado: `61 passed` en unos segundos.
 
 | Archivo | IDs | Qué prueba |
 |---|---|---|
@@ -383,6 +384,13 @@ Resultado esperado: `60 passed` en unos segundos.
   - respaldo previo en `data\_respaldo_2026-11-02\pbip_antes_fase5`.
 - **Refresh de Power BI Service:** ya no lo dispara el pipeline; se hace a mano (no se usa `config.py`).
 - **Pruebas:** 60 pruebas automáticas con datos sintéticos.
+
+**Noviembre 2026: primera corrida completa**
+
+- Reproceso de `data\raw` (mismos valores que la carga histórica) y descarga de 2026-07 a 2026-09: CMg 2607 recuperado.
+- Suficiencia: los informes `PRO` del CEN traen `PSUF PRE` y `PSUF DEF`; se usa `PSUF DEF` (5.3).
+- Descarga: un archivo aún no publicado se informa como `[AVISO]`, no como `[ERROR]`.
+- Power BI (Potencia): notas dinámicas de pagos preliminares y de suficiencia preliminar; Costos Marginales: los segmentadores de Año, Mes y Día filtran el gráfico de evolución.
 
 ---
 
