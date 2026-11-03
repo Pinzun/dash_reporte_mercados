@@ -180,7 +180,7 @@ Abrir `reporte_mercados.pbip` → *Actualizar* → publicar en Power BI Service.
 | Revisar | Esperado |
 |---|---|
 | El refresco | Sin errores en las 6 tablas |
-| Último mes por fuente | El que informa la validación ("Último período por fuente") |
+| Último mes por fuente | La tarjeta "Última Actualización" de cada página = "Último período por fuente" de la validación |
 | Potencia | La medida `Estado pago PF` dice si el período es definitivo o preliminar |
 
 ---
@@ -292,7 +292,7 @@ Las claves repetidas de Potencia, SSCC y Nivel de contratación **no** son error
 
 | Tabla | Origen | Notas |
 |---|---|---|
-| `Costos marginales` | `cmg` | `Fecha, fecha_id, HORA, BARRA, CMg[USD/MWh]`; columnas calculadas `CMg_solares`, `CMg_no_solares`, `Spread`; medida `Hoy` |
+| `Costos marginales` | `cmg` | `Fecha, fecha_id, HORA, BARRA, CMg[USD/MWh]`. Medidas `CMg solar` (horas 9–19), `CMg no solar` (1–8 y 20–24) y `Spread` = promedio de \|no solar − solar\| por día y barra |
 | `Cuadros de pago potencia` | `cp_potencia` | `Pago de PF Def ($)` = **pago vigente** (reliquidado si el mes es `def`; si no, el del balance mensual). Además `Pago PF pre ($)`, `Pago PF def ($)`, `Reliquidación ($)`, `Estado` y la medida `Estado pago PF` |
 | `Potencia de suficiencia` | `psuf` | `Año, CENTRAL, EMPRESA, TECNOLOGÍA, Tecnología2` (homologada)`, SUBSISTEMA, PSUF, Estado, Archivo`. Sin relación con el calendario (se filtra por `Año`) |
 | `Cuadros de pago SSCC` | `sscc` | `Fecha, fecha_id, Empresa, Concepto, Procedimiento, Valor [$], Valor [M$], Estado` |
@@ -351,11 +351,8 @@ Resultado esperado: `61 passed` en unos segundos.
 - **Suficiencia 2025–2026:** en algunas filas PMGD el CEN trae `CENTRAL` y `EMPRESA` intercambiadas.
 - **Claves repetidas en el origen:** empresas con dos filas en el cuadro anual de potencia; varios ID por empresa y concepto en SSCC.
 
-**Del modelo Power BI (pendiente de revisar):**
+**Del modelo Power BI:**
 
-- `CMg_solares` y `CMg_no_solares` incluyen ambas la hora 19, y su `FILTER(…EARLIER…)` sobre ≈ 33 millones de filas hace lento el refresco.
-- La tarjeta "Última Actualización" muestra `TODAY()`, no la fecha del último dato.
-- El gráfico de línea de CMg por Año/Mes/Día **suma** el CMg horario en vez de promediarlo.
 - Los segmentadores de `Calendario[Año]` muestran todos los años del calendario (2019 en adelante), aunque la tabla de la página empiece después.
 
 ---
@@ -390,6 +387,7 @@ Resultado esperado: `61 passed` en unos segundos.
 - Reproceso de `data\raw` (mismos valores que la carga histórica) y descarga de 2026-07 a 2026-09: CMg 2607 recuperado.
 - Suficiencia: los informes `PRO` del CEN traen `PSUF PRE` y `PSUF DEF`; se usa `PSUF DEF` (5.3).
 - Descarga: un archivo aún no publicado se informa como `[AVISO]`, no como `[ERROR]`.
+- Power BI: `CMg_solares`, `CMg_no_solares` y `Spread` pasan de columnas calculadas (con `EARLIER` sobre ≈ 33 millones de filas) a medidas; la hora 19 estaba en ambos grupos y la 20 solo en solares (ahora solar 9–19, no solar 1–8 y 20–24). Las tarjetas "Última Actualización" muestran el último mes con datos de la fuente de cada página (antes `TODAY()`).
 - Power BI (Potencia): notas dinámicas de pagos preliminares y de suficiencia preliminar; Costos Marginales: los segmentadores de Año, Mes y Día filtran el gráfico de evolución.
 
 ---
