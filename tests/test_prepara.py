@@ -160,3 +160,13 @@ def test_U17_suficiencia_def_existente_no_se_reemplaza_con_pro(data):
     preparar_psuf(data)
     assert leer_csv(data / "final/psuf/psuf_2025.csv")["psuf_mw"].tolist() == [7.0]
     assert clave_informe(data / "raw/psuf/procesados/InformeSUF25_PRO_2512_v1.xlsx")[0] == 2025
+
+
+def test_U17b_suficiencia_formato_pre_def_usa_psuf_def(data):
+    ruta = data / "raw/psuf/InformeSUF26_PRO_2606_v2.xlsx"
+    df = pd.DataFrame({"CENTRAL PSUF": ["G1A"], "CENTRAL": ["C1"], "EMPRESA": ["E1"], "TECNOLOGÍA": ["Solar"],
+                       "SUBSISTEMA": ["1"], "PSUF PRE": [24.5], "PSUF DEF": [14.0], "ID": ["x"]})
+    with pd.ExcelWriter(ruta, engine="openpyxl") as w:
+        df.to_excel(w, sheet_name="Resumen", index=False)
+    preparar_psuf(data)
+    assert leer_csv(data / "final/psuf/psuf_2026.csv")["psuf_mw"].tolist() == [14.0]

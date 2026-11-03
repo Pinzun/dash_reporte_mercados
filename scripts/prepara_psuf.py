@@ -11,6 +11,7 @@ Salida:  data/final/psuf/psuf_AAAA.csv
 Criterio (el mismo que aplicaba Power Query hasta 2026-11):
   - Un informe por año: DEF gana a PRO; entre PRO, el de AAMM más reciente;
     luego la versión más alta. El año se reemplaza completo.
+  - Columna PSUF; si no existe, PSUF DEF (los PRO recientes traen PSUF PRE y PSUF DEF).
   - Se omiten filas sin PSUF numérico.
   - tecnologia_grupo: homologación de TECNOLOGÍA (vacío si no está en el diccionario).
 """
@@ -31,6 +32,9 @@ COLUMNAS = ["anio", "central", "empresa", "tecnologia", "tecnologia_grupo",
             "subsistema", "psuf_mw", "estado", "archivo"]
 HOJA     = "Resumen"
 ARCHIVO_HOMOLOGACION = "Homologación potencia.xlsx"
+# Los informes PRO recientes del CEN traen "PSUF PRE" y "PSUF DEF"; el dashboard usa
+# PSUF DEF (verificado 2026-11: InformeSUF26_PRO_2606 coincide fila a fila, 11.872,8 MW).
+COLUMNAS_PSUF = ("PSUF", "PSUF DEF")
 
 PATRON_NOMBRE = re.compile(
     r"InformeSUF(\d{2})_(DEF|PRO)(?:_(\d{4}))?(?:[_ ]v(\d+)(?:[._](\d+))?)?", flags=re.IGNORECASE)
@@ -59,7 +63,10 @@ def leer_informe(ruta: Path, homologacion: dict[str, str]) -> pd.DataFrame:
     anio, (es_def, *_ ) = clave_informe(ruta)
     df = pd.read_excel(ruta, sheet_name=HOJA, engine="openpyxl")
     df.columns = [str(c).strip() for c in df.columns]
-    faltan = [c for c in ("CENTRAL", "EMPRESA", "TECNOLOGÍA", "SUBSISTEMA", "PSUF") if c not in df.columns]
+    col_psuf = next((c for c in COLUMNAS_PSUF if c in df.columns), None)
+    faltan = [c for c in ("CENTRAL", "EMPRESA", "TECNOLOGÍA", "SUBSISTEMA") if c not in df.columns]
+    if col_psuf is None:
+        faltan.append(" o ".join(COLUMNAS_PSUF))
     if faltan:
         raise ValueError(f"{ruta.name}: faltan columnas {faltan} en la hoja '{HOJA}'")
 
@@ -69,7 +76,7 @@ def leer_informe(ruta: Path, homologacion: dict[str, str]) -> pd.DataFrame:
         "empresa": df["EMPRESA"].astype("str").str.strip(),
         "tecnologia": df["TECNOLOGÍA"].astype("str").str.strip(),
         "subsistema": a_numero(df["SUBSISTEMA"]).astype("Int64"),
-        "psuf_mw": a_numero(df["PSUF"]),
+        "psuf_mw": a_numero(df[col_psuf]),
     })
     out = out[out["psuf_mw"].notna()].copy()
     out["tecnologia_grupo"] = out["tecnologia"].map(homologacion)
