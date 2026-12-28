@@ -3,13 +3,12 @@ import pandas as pd
 import pytest
 
 from conftest import (escribir_cmg_15min, escribir_cuadro_anual, escribir_cuadro_mensual,
-                      escribir_informe_suf, escribir_nivel_contratacion, escribir_sscc,
+                      escribir_nivel_contratacion, escribir_sscc,
                       filas_sscc_balanceadas)
 from scripts.comun import leer_csv
 from scripts.prepara_cmg import leer_cmg, preparar_cmg
 from scripts.prepara_cp_potencia import leer_cuadro, preparar_cp_potencia
 from scripts.prepara_nivel_contratacion import preparar_nivel_contratacion
-from scripts.prepara_psuf import clave_informe, preparar_psuf
 from scripts.prepara_sscc import estado_desde_nombre, leer_sscc, preparar_sscc
 
 
@@ -135,38 +134,3 @@ def test_U15_nivel_contratacion(data):
     assert ene["Retiro Libre"] == -30.0 and ene["Retiro Total"] == -50.0  # retiros negativos
     assert set(out["tipo"]) == {"Físico", "Valorizado"}
     assert set(out["accion"]) == {"Inyeccion", "Retiro Libre", "Retiro Regulado", "Retiro Total"}
-
-
-# ── Suficiencia ───────────────────────────────────────────────────────────────
-def test_U16_suficiencia_un_informe_por_anio(data, capsys):
-    filas = [("C1", "E1", "Solar", 1, 10.0), ("C2", "E2", "Biogás", "2", 1.0), ("C3", "E3", "Solar", 1, "s/i")]
-    escribir_informe_suf(data / "raw/psuf/InformeSUF26_PRO_2605_v2.xlsx", [("C1", "E1", "Solar", 1, 1.0)])
-    escribir_informe_suf(data / "raw/psuf/InformeSUF26_PRO_2606_v2.xlsx", filas, primera_columna="CENTRAL PSUF")
-    escribir_informe_suf(data / "raw/psuf/InformeSUF25_DEF_v1.xlsx", [("C1", "E1", "Solar", 1, 7.0)])
-    escribir_informe_suf(data / "raw/psuf/InformeSUF25_PRO_2512_v9.xlsx", [("C1", "E1", "Solar", 1, 99.0)])
-    preparar_psuf(data)
-    p26 = leer_csv(data / "final/psuf/psuf_2026.csv")
-    assert p26["psuf_mw"].tolist() == [10.0, 1.0]                         # PRO más reciente; sin PSUF no numérico
-    assert p26["tecnologia_grupo"].fillna("").tolist() == ["Solar", ""]
-    assert "Biogás" in capsys.readouterr().out                            # avisa la tecnología sin homologar
-    p25 = leer_csv(data / "final/psuf/psuf_2025.csv")
-    assert p25["psuf_mw"].tolist() == [7.0] and p25["estado"].tolist() == ["def"]   # DEF gana a PRO
-
-
-def test_U17_suficiencia_def_existente_no_se_reemplaza_con_pro(data):
-    escribir_informe_suf(data / "raw/psuf/InformeSUF25_DEF_v1.xlsx", [("C1", "E1", "Solar", 1, 7.0)])
-    preparar_psuf(data)
-    escribir_informe_suf(data / "raw/psuf/InformeSUF25_PRO_2512_v1.xlsx", [("C1", "E1", "Solar", 1, 99.0)])
-    preparar_psuf(data)
-    assert leer_csv(data / "final/psuf/psuf_2025.csv")["psuf_mw"].tolist() == [7.0]
-    assert clave_informe(data / "raw/psuf/procesados/InformeSUF25_PRO_2512_v1.xlsx")[0] == 2025
-
-
-def test_U17b_suficiencia_formato_pre_def_usa_psuf_def(data):
-    ruta = data / "raw/psuf/InformeSUF26_PRO_2606_v2.xlsx"
-    df = pd.DataFrame({"CENTRAL PSUF": ["G1A"], "CENTRAL": ["C1"], "EMPRESA": ["E1"], "TECNOLOGÍA": ["Solar"],
-                       "SUBSISTEMA": ["1"], "PSUF PRE": [24.5], "PSUF DEF": [14.0], "ID": ["x"]})
-    with pd.ExcelWriter(ruta, engine="openpyxl") as w:
-        df.to_excel(w, sheet_name="Resumen", index=False)
-    preparar_psuf(data)
-    assert leer_csv(data / "final/psuf/psuf_2026.csv")["psuf_mw"].tolist() == [14.0]

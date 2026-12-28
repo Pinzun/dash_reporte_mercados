@@ -1,0 +1,16 @@
+relationship c6d95ce1-9562-43e7-8629-011d8a95ee04
+	fromColumn: 'Nivel de contratacion'.fecha_id
+	toColumn: Calendario.fecha_id
+
+relationship afab71cd-1f0e-424d-92ba-11f34e142680
+	fromColumn: 'Cuadros de pago potencia'.fecha_id
+	toColumn: Calendario.fecha_id
+
+relationship f9f7a0db-7203-453d-a0c2-ebd3857af2a1
+	fromColumn: 'Cuadros de pago SSCC'.fecha_id
+	toColumn: Calendario.fecha_id
+
+relationship d96e1f10-cb25-4809-8201-04ce1eb85d68
+	fromColumn: 'Costos marginales'.fecha_id
+	toColumn: Calendario.fecha_id
+

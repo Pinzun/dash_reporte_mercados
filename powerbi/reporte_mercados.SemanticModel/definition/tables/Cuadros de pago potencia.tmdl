@@ -1,0 +1,166 @@
+/// Cuadros de pago de potencia de suficiencia por empresa y mes. Fuente: data/final/cp_potencia.
+table 'Cuadros de pago potencia'
+	lineageTag: 9278e449-7a4b-48e8-896d-e4d13d9f45b1
+
+	/// Estado del pago del período filtrado: definitivo (reliquidación anual) o preliminar (balance mensual).
+	measure 'Estado pago PF' =
+			VAR e = DISTINCT('Cuadros de pago potencia'[Estado])
+			RETURN
+				SWITCH(TRUE(),
+					COUNTROWS(e) > 1, "Mixto: definitivo y preliminar",
+					MAX('Cuadros de pago potencia'[Estado]) = "def", "Definitivo (reliquidación anual)",
+					MAX('Cuadros de pago potencia'[Estado]) = "pre", "Preliminar (balance mensual)",
+					BLANK())
+		lineageTag: 3ff6682f-03f0-4af8-85da-568ad2b35492
+
+	/// Nota para la página Potencia: años cuyos pagos vienen del balance mensual (estado pre), no de la reliquidación anual.
+	measure 'Nota pagos preliminares' =
+			VAR anios =
+				DISTINCT(
+					SELECTCOLUMNS(
+						FILTER(
+							ALL('Cuadros de pago potencia'[fecha_id], 'Cuadros de pago potencia'[Estado]),
+							'Cuadros de pago potencia'[Estado] = "pre"
+						),
+						"Anio", INT('Cuadros de pago potencia'[fecha_id] / 10000)
+					)
+				)
+			VAR n = COUNTROWS(anios)
+			VAR ultimo = MAXX(anios, [Anio])
+			VAR otros = CONCATENATEX(FILTER(anios, [Anio] < ultimo), [Anio], ", ", [Anio], ASC)
+			VAR texto = " valores referenciales determinados a partir de los balances de potencia mensuales"
+			RETURN
+				SWITCH(TRUE(),
+					n = 1, "*El año " & ultimo & " presenta" & texto,
+					n > 1, "*Los años " & otros & " y " & ultimo & " presentan" & texto,
+					"*Todos los años presentan valores definitivos (reliquidación anual del CEN)")
+		lineageTag: a74826ed-00c6-493a-b8df-00b93462f08b
+
+	/// Último mes con datos de pagos de potencia (no depende de los segmentadores). Tarjeta "Última Actualización".
+	measure 'Último mes potencia' =
+			VAR f = CALCULATE(MAX('Cuadros de pago potencia'[Fecha]), REMOVEFILTERS())
+			VAR t = FORMAT(f, "mmmm yyyy")
+			RETURN IF(ISBLANK(f), "Sin datos", UPPER(LEFT(t, 1)) & MID(t, 2, 50))
+		lineageTag: 32a2996a-0cce-4935-84f1-6317c684678a
+
+	column Suma_mercado_potencia_mensual =
+			SUMX(FILTER('Cuadros de pago potencia',
+			'Cuadros de pago potencia'[Pago de PF Def ($)] > 0 &&
+			'Cuadros de pago potencia'[Fecha]=EARLIER('Cuadros de pago potencia'[Fecha])),
+			'Cuadros de pago potencia'[Pago_PSUF_M$])
+		lineageTag: 5c8dfde9-0e35-4576-9de5-a6a48fe864f4
+		summarizeBy: sum
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column Pago_PSUF_M$ = 'Cuadros de pago potencia'[Pago de PF Def ($)]/1000000
+		lineageTag: 9f5feaa3-bcca-4094-b891-d833fdd6ae08
+		summarizeBy: sum
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column Suma_mercado_potencia_ANUAL =
+			SUMX(FILTER('Cuadros de pago potencia',
+			'Cuadros de pago potencia'[Pago de PF Def ($)] > 0 &&
+			YEAR('Cuadros de pago potencia'[Fecha])=YEAR(EARLIER('Cuadros de pago potencia'[Fecha]))),
+			'Cuadros de pago potencia'[Pago_PSUF_M$])
+		lineageTag: 7e121cd0-817d-4b8b-af0b-6845d31f9677
+		summarizeBy: sum
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column Fecha
+		dataType: dateTime
+		formatString: mmmm "de" yyyy
+		lineageTag: 3c84d4f7-e460-4aec-a821-432b6f6758bb
+		summarizeBy: none
+		sourceColumn: Fecha
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	/// Clave AAAAMMDD; relación con Calendario
+	column fecha_id
+		dataType: int64
+		formatString: 0
+		lineageTag: cae1bd35-61a0-47e9-8e8b-b590474e71a3
+		summarizeBy: none
+		sourceColumn: fecha_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Empresa
+		dataType: string
+		lineageTag: b7840d11-e708-4055-9623-e6cd9d99678f
+		summarizeBy: none
+		sourceColumn: Empresa
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Pago vigente: reliquidado (pago_pf_def) si el mes es definitivo; si no, el pago del balance mensual (pago_pf_pre).
+	column 'Pago de PF Def ($)'
+		dataType: double
+		lineageTag: cde0f621-ecaa-4fea-97c3-ef4d680a758a
+		summarizeBy: sum
+		sourceColumn: Pago de PF Def ($)
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Pago del balance mensual.
+	column 'Pago PF pre ($)'
+		dataType: double
+		lineageTag: dcd9b7f9-6de7-4be4-bd27-3df9b6b3377e
+		summarizeBy: sum
+		sourceColumn: Pago PF pre ($)
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Pago reliquidado (vacío si el mes aún no tiene reliquidación anual).
+	column 'Pago PF def ($)'
+		dataType: double
+		lineageTag: a1412bd6-aa6b-4867-81f9-c69f54617d27
+		summarizeBy: sum
+		sourceColumn: Pago PF def ($)
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Reliquidación ($)'
+		dataType: double
+		lineageTag: 6594fd99-56fc-4405-9f67-0d916ee1c6e7
+		summarizeBy: sum
+		sourceColumn: Reliquidación ($)
+
+		annotation SummarizationSetBy = Automatic
+
+	/// def = reliquidación anual; pre = balance mensual.
+	column Estado
+		dataType: string
+		lineageTag: 1811b2f3-e0fd-427d-9147-af49b532a97f
+		summarizeBy: none
+		sourceColumn: Estado
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Cuadros de pago potencia' = m
+		mode: import
+		source =
+				let
+				    Origen = LeerFinal("cp_potencia"),
+				    Vacios = Table.ReplaceValue(Origen, "", null, Replacer.ReplaceValue, {"pago_pf_pre", "pago_pf_def", "reliquidacion"}),
+				    Fechas = Table.TransformColumns(Vacios, {{"fecha", each Date.FromText(_, [Format = "yyyy-MM-dd"]), type date}}),
+				    Tipos = Table.TransformColumnTypes(Fechas, {{"fecha_id", Int64.Type}, {"empresa", type text}, {"pago_pf_pre", type number}, {"pago_pf_def", type number}, {"reliquidacion", type number}, {"estado", type text}}, "en-US"),
+				    Vigente = Table.AddColumn(Tipos, "Pago de PF Def ($)", each if [estado] = "def" then [pago_pf_def] else [pago_pf_pre], type number),
+				    Columnas = Table.SelectColumns(Vigente, {"fecha", "fecha_id", "empresa", "Pago de PF Def ($)", "pago_pf_pre", "pago_pf_def", "reliquidacion", "estado"}),
+				    Nombres = Table.RenameColumns(Columnas, {{"fecha", "Fecha"}, {"empresa", "Empresa"}, {"pago_pf_pre", "Pago PF pre ($)"}, {"pago_pf_def", "Pago PF def ($)"}, {"reliquidacion", "Reliquidación ($)"}, {"estado", "Estado"}})
+				in
+				    Nombres
+
+	annotation PBI_ResultType = Table
+

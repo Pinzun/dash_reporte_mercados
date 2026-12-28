@@ -1,0 +1,129 @@
+/// Potencia de suficiencia vigente por central y año. Fuente: data/final/psuf.
+table 'Potencia de suficiencia'
+	lineageTag: bee060fd-69ee-4222-8b44-430756456f29
+
+	/// Nota para la página Potencia: años seleccionados sin reliquidación anual (estado pre o acumulado), con el último mes considerado.
+	measure 'Nota suficiencia preliminar' =
+			VAR informes =
+				CALCULATETABLE(
+					SUMMARIZE('Potencia de suficiencia', 'Potencia de suficiencia'[Año], 'Potencia de suficiencia'[Archivo]),
+					'Potencia de suficiencia'[Estado] <> "def"
+				)
+			VAR n = COUNTROWS(informes)
+			VAR anio = MAXX(informes, 'Potencia de suficiencia'[Año])
+			VAR archivo = MAXX(FILTER(informes, 'Potencia de suficiencia'[Año] = anio), 'Potencia de suficiencia'[Archivo])
+			VAR esAcumulado = LEFT(archivo, 9) = "Acumulado"
+			VAR aamm =
+				SWITCH(TRUE(),
+					esAcumulado, MID(archivo, SEARCH(" a ", archivo, 1, 0) + 5, 4),
+					SEARCH("_PRO_", archivo, 1, 0) > 0, MID(archivo, SEARCH("_PRO_", archivo, 1, 0) + 5, 4),
+					SEARCH("_Pre", archivo, 1, 0) > 0, MID(archivo, SEARCH("_Pre", archivo, 1, 0) + 4, 4))
+			VAR mes =
+				IFERROR(
+					FORMAT(DATE(2000 + VALUE(LEFT(aamm, 2)), VALUE(RIGHT(aamm, 2)), 1), "mmmm") & " de " & (2000 + VALUE(LEFT(aamm, 2))),
+					BLANK()
+				)
+			VAR lista = CONCATENATEX(informes, 'Potencia de suficiencia'[Año], ", ", 'Potencia de suficiencia'[Año], ASC)
+			VAR anios = DISTINCT('Potencia de suficiencia'[Año])
+			VAR nAnios = COUNTROWS(anios)
+			RETURN
+				SWITCH(TRUE(),
+					n = 1 && esAcumulado, "*La potencia de suficiencia " & anio & " es preliminar (promedio de los balances mensuales del CEN" & IF(NOT ISBLANK(mes), ", a " & mes) & ")",
+					n = 1 && NOT ISBLANK(mes), "*La potencia de suficiencia " & anio & " es preliminar (informe del CEN en proceso, a " & mes & ")",
+					n = 1, "*La potencia de suficiencia " & anio & " es preliminar (informe del CEN en proceso)",
+					n > 1, "*La potencia de suficiencia de " & lista & " es preliminar (informes del CEN en proceso)",
+					nAnios = 1, "*La potencia de suficiencia " & MAXX(anios, 'Potencia de suficiencia'[Año]) & " corresponde al informe definitivo del CEN",
+					"*Los años seleccionados corresponden a informes definitivos del CEN")
+		lineageTag: eee1a0be-aa77-406f-acf0-530a173fad13
+
+	column Año
+		dataType: int64
+		formatString: 0
+		lineageTag: b87fb564-978e-4295-938c-ea00415f4dbf
+		summarizeBy: none
+		sourceColumn: Año
+
+		annotation SummarizationSetBy = Automatic
+
+	column CENTRAL
+		dataType: string
+		lineageTag: 83dbc501-2629-44e9-a969-9f366048dc0e
+		summarizeBy: none
+		sourceColumn: CENTRAL
+
+		annotation SummarizationSetBy = Automatic
+
+	column EMPRESA
+		dataType: string
+		lineageTag: 39575949-aeb4-458e-9756-0578593abd34
+		summarizeBy: none
+		sourceColumn: EMPRESA
+
+		annotation SummarizationSetBy = Automatic
+
+	column TECNOLOGÍA
+		dataType: string
+		lineageTag: 349afce0-0c6d-479b-ad6a-3688b289c640
+		summarizeBy: none
+		sourceColumn: TECNOLOGÍA
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Tecnología homologada (raw/diccionarios/Homologación potencia.xlsx).
+	column Tecnología2
+		dataType: string
+		lineageTag: 6af54bf6-7210-401c-aae3-0c52e72dca62
+		summarizeBy: none
+		sourceColumn: Tecnología2
+
+		annotation SummarizationSetBy = Automatic
+
+	column SUBSISTEMA
+		dataType: int64
+		formatString: 0
+		lineageTag: bb2b5859-d668-498a-81aa-d968ff7b682e
+		summarizeBy: none
+		sourceColumn: SUBSISTEMA
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Potencia de suficiencia [MW].
+	column PSUF
+		dataType: double
+		lineageTag: 6a723fe2-9480-4534-87f9-ff208495a4af
+		summarizeBy: sum
+		sourceColumn: PSUF
+
+		annotation SummarizationSetBy = Automatic
+
+	/// def = reliquidación anual; pre = último cálculo mensual de ventana anual; acumulado = promedio de los mensuales ponderado por horas (desde 2026).
+	column Estado
+		dataType: string
+		lineageTag: c8c4a3db-c08c-4cd1-a942-24fea1be1010
+		summarizeBy: none
+		sourceColumn: Estado
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Informe usado para el año, o rango de meses si es acumulado.
+	column Archivo
+		dataType: string
+		lineageTag: b8de8830-2cd8-4a3b-afe0-a2e68d22a569
+		summarizeBy: none
+		sourceColumn: Archivo
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Potencia de suficiencia' = m
+		mode: import
+		source =
+				let
+				    Origen = LeerFinal("psuf"),
+				    Vacios = Table.ReplaceValue(Origen, "", null, Replacer.ReplaceValue, {"tecnologia_grupo", "subsistema"}),
+				    Tipos = Table.TransformColumnTypes(Vacios, {{"anio", Int64.Type}, {"central", type text}, {"empresa", type text}, {"tecnologia", type text}, {"tecnologia_grupo", type text}, {"subsistema", Int64.Type}, {"psuf_mw", type number}, {"estado", type text}, {"archivo", type text}}, "en-US"),
+				    Nombres = Table.RenameColumns(Tipos, {{"anio", "Año"}, {"central", "CENTRAL"}, {"empresa", "EMPRESA"}, {"tecnologia", "TECNOLOGÍA"}, {"tecnologia_grupo", "Tecnología2"}, {"subsistema", "SUBSISTEMA"}, {"psuf_mw", "PSUF"}, {"estado", "Estado"}, {"archivo", "Archivo"}})
+				in
+				    Nombres
+
+	annotation PBI_ResultType = Table
+

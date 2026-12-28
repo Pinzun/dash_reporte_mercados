@@ -1,0 +1,20 @@
+/// Carpeta data\final del pipeline. En cada PC, C:\DashboardMercados apunta a la carpeta dash_reporte_mercados de OneDrive (crear con dash_reporte_mercados\crear_ruta_dashboard.bat).
+expression RutaDatos = "C:\DashboardMercados\data\final" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 688e6b88-e2fb-4cbc-a995-418b22ac4c94
+
+	annotation PBI_ResultType = Text
+
+/// Combina los CSV de RutaDatos\<carpeta> (UTF-8, coma, punto decimal).
+expression LeerFinal =
+		(carpeta as text) as table =>
+		let
+		    Archivos = Folder.Files(RutaDatos & "\" & carpeta),
+		    Csv = Table.SelectRows(Archivos, each Text.Lower([Extension]) = ".csv" and not Text.StartsWith([Name], "~") and ([Attributes]?[Hidden]? <> true)),
+		    Tablas = List.Transform(Csv[Content], each Table.PromoteHeaders(Csv.Document(_, [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]), [PromoteAllScalars = true])),
+		    Resultado = if List.IsEmpty(Tablas) then error Error.Record("Sin datos", "No hay CSV en " & RutaDatos & "\" & carpeta) else Table.Combine(Tablas)
+		in
+		    Resultado
+	lineageTag: be480147-fbfd-4b9d-8729-0f7da6873fcb
+
+	annotation PBI_ResultType = Function
+

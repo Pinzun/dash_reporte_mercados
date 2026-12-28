@@ -1,0 +1,47 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "2deaa121c7ef622cea6b",
+  "displayName": "Energía",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "objects": {
+    "background": [
+      {
+        "properties": {
+          "color": {
+            "solid": {
+              "color": {
+                "expr": {
+                  "ThemeDataColor": {
+                    "ColorId": 0,
+                    "Percent": 0
+                  }
+                }
+              }
+            }
+          },
+          "transparency": {
+            "expr": {
+              "Literal": {
+                "Value": "50D"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "visualInteractions": [
+    {
+      "source": "4016426e4916b7b8a61c",
+      "target": "196b9f1b7c22f227a03f",
+      "type": "NoFilter"
+    },
+    {
+      "source": "c742b2c30571b61e6dc8",
+      "target": "1584eea5a1e5a0d28f56",
+      "type": "NoFilter"
+    }
+  ]
+}

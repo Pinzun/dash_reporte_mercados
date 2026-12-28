@@ -1,0 +1,96 @@
+/// Cuadro de pagos SSCC (recurso técnico) en formato largo. Fuente: data/final/sscc.
+table 'Cuadros de pago SSCC'
+	lineageTag: af29e074-9c5c-4b49-aa77-410655913bc3
+
+	/// Último mes con datos de SSCC (no depende de los segmentadores). Tarjeta "Última Actualización".
+	measure 'Último mes SSCC' =
+			VAR f = CALCULATE(MAX('Cuadros de pago SSCC'[Fecha]), REMOVEFILTERS())
+			VAR t = FORMAT(f, "mmmm yyyy")
+			RETURN IF(ISBLANK(f), "Sin datos", UPPER(LEFT(t, 1)) & MID(t, 2, 50))
+		lineageTag: 4ff78267-51a9-4028-a16c-96406540a7aa
+
+	column Fecha
+		dataType: dateTime
+		formatString: mmmm "de" yyyy
+		lineageTag: 2c4f8733-662d-4101-9d26-fc4199c6351e
+		summarizeBy: none
+		sourceColumn: Fecha
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	/// Clave AAAAMMDD; relación con Calendario
+	column fecha_id
+		dataType: int64
+		formatString: 0
+		lineageTag: 8126ec32-0133-45ca-8355-68e4bc4289f5
+		summarizeBy: none
+		sourceColumn: fecha_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Empresa
+		dataType: string
+		lineageTag: d86fc650-ba3b-402f-84d7-b456035629c3
+		summarizeBy: none
+		sourceColumn: Empresa
+
+		annotation SummarizationSetBy = Automatic
+
+	column Concepto
+		dataType: string
+		lineageTag: 98702eed-fd55-4e5a-a259-68e939db9e05
+		summarizeBy: none
+		sourceColumn: Concepto
+
+		annotation SummarizationSetBy = Automatic
+
+	column Procedimiento
+		dataType: string
+		lineageTag: 6b3c62af-c9f3-46dd-b7aa-a2074ca6d347
+		summarizeBy: none
+		sourceColumn: Procedimiento
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Valor [$]'
+		dataType: double
+		lineageTag: 5743afb4-fe0a-400b-b046-123346676210
+		summarizeBy: sum
+		sourceColumn: Valor [$]
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Valor [M$]'
+		dataType: double
+		lineageTag: da66523a-4e9c-40cc-8c3a-1b8fc5f9d75b
+		summarizeBy: sum
+		sourceColumn: Valor [M$]
+
+		annotation SummarizationSetBy = Automatic
+
+	/// def o pre según el cuadro de pagos del CEN.
+	column Estado
+		dataType: string
+		lineageTag: 067c007b-cb41-46b3-b924-b6c52475d546
+		summarizeBy: none
+		sourceColumn: Estado
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Cuadros de pago SSCC' = m
+		mode: import
+		source =
+				let
+				    Origen = LeerFinal("sscc"),
+				    Vacios = Table.ReplaceValue(Origen, "", null, Replacer.ReplaceValue, {"empresa", "concepto", "valor_clp"}),
+				    Fechas = Table.TransformColumns(Vacios, {{"fecha", each Date.FromText(_, [Format = "yyyy-MM-dd"]), type date}}),
+				    Tipos = Table.TransformColumnTypes(Fechas, {{"fecha_id", Int64.Type}, {"empresa", type text}, {"concepto", type text}, {"procedimiento", type text}, {"valor_clp", type number}, {"estado", type text}}, "en-US"),
+				    Millones = Table.AddColumn(Tipos, "Valor [M$]", each [valor_clp] / 1000000, type number),
+				    Nombres = Table.RenameColumns(Millones, {{"fecha", "Fecha"}, {"empresa", "Empresa"}, {"concepto", "Concepto"}, {"procedimiento", "Procedimiento"}, {"valor_clp", "Valor [$]"}, {"estado", "Estado"}})
+				in
+				    Nombres
+
+	annotation PBI_ResultType = Table
+

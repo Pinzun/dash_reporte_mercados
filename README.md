@@ -45,10 +45,10 @@ La descarga y el procesamiento pesado (≈ 1 millón de filas de CMg por mes) se
  PLABACOM (S3 del CEN) ─┐  1. Descarga → data/raw/<fuente>/
    03 Bases de Datos    │     (solo el archivo necesario de cada ZIP)
    Balance_Psuf         │  2. Proceso  → data/final/<fuente>/<fuente>_AAAA.csv ──► RutaDatos
-   Balance_SSCC         │  3. Validación (15 controles)                            (C:\DashboardMercados\data\final)
+   Balance_SSCC         │  3. Validación (16 controles)                            (C:\DashboardMercados\data\final)
  coordinador.cl ────────┤     └─ si falla: data/final se restaura
    Nivel de contratación│  4. Insumos cargados → data/raw/<fuente>/procesados/
- InformeSUF (manual) ───┘
+ Reliquidación (manual) ┘
 ```
 
 Una actualización consiste en: doble clic en `actualizar dashboard mercados.bat`, indicar mes y año, revisar que termine en **verde** y refrescar Power BI. El refresh de Power BI Service se hace a mano.
@@ -73,10 +73,10 @@ Reporte de Mercados/
     │   ├── comun.py                        rutas, fecha_id, escritura por año con mezcla por mes
     │   ├── prepara_cmg.py                  CMg 15 min → promedio horario por barra
     │   ├── prepara_cp_potencia.py          cuadros de pago de potencia (mensual y anual)
-    │   ├── prepara_psuf.py                 potencia de suficiencia (un informe por año)
+    │   ├── prepara_psuf.py                 potencia de suficiencia: historial y valor vigente
     │   ├── prepara_sscc.py                 cuadro de pagos SSCC
     │   ├── prepara_nivel_contratacion.py   inyecciones y retiros por empresa
-    │   ├── validar_salidas.py              controles V01–V15, respaldo y restauración
+    │   ├── validar_salidas.py              controles V01–V16, respaldo y restauración
     │   ├── carga_historica.py              construyó data/final desde data/processed (una vez)
     │   └── scraper/
     │       ├── descargador.py              URLs de PLABACOM y coordinador.cl, versiones def/pre
@@ -88,7 +88,7 @@ Reporte de Mercados/
         ├── raw/                            ENTRADAS
         │   ├── cmg/                        cmgAAMM_15min_formateado.csv
         │   ├── cp_potencia/                BPre Cuadro de Pago_mmmAA_*.xlsm, CP_Potencia_AA_def.xlsm
-        │   ├── psuf/                       InformeSUFAA_{DEF|PRO}_*.xlsx (manual)
+        │   ├── psuf/                       PSuficiencia_PreAAMM_*.xlsx, InformeSUFAA_{DEF|PRO}_*.xlsx
         │   ├── sscc/                       1_CUADROS_PAGO_SSCC_AAMM_def.xlsm
         │   ├── nivel_contratacion/         Nivel-de-Contratacion-AAMM-vN.xlsx
         │   ├── <fuente>/procesados/        insumos ya cargados (archivo)
@@ -96,7 +96,8 @@ Reporte de Mercados/
         ├── final/                          SALIDAS (lo que lee Power BI)
         │   ├── cmg/cmg_horario_AAAA.csv
         │   ├── cp_potencia/cp_potencia_AAAA.csv
-        │   ├── psuf/psuf_AAAA.csv
+        │   ├── psuf/psuf_AAAA.csv                     valor vigente por central
+        │   ├── psuf_historial/psuf_historial_AAAA.csv todos los cálculos por unidad
         │   ├── sscc/sscc_AAAA.csv
         │   ├── nivel_contratacion/nivel_contratacion_AAAA.csv
         │   └── _resumen_validacion.json    meses y filas de la última corrida válida
@@ -143,14 +144,15 @@ En `data\raw` y `data\final`, usar *clic derecho → Mantener siempre en este di
 
 ### 4.1 Archivos de entrada
 
-Se descargan solos, salvo el informe de suficiencia:
+Se descargan solos, salvo las reliquidaciones anuales de potencia:
 
 | Pestaña | Qué | Fuente | Llega a | Cómo |
 |---|---|---|---|---|
 | Costos Marginales | `cmgAAMM_15min_formateado.csv` | PLABACOM `AAAA/MM_Mes/Energia/Definitivo/v_1/03 Bases de Datos_AAMM_BD01.zip` | `raw\cmg\` | Automático |
 | Potencia | `BPre Cuadro de Pago_mmmAA_v5_{def\|pre}.xlsm` | PLABACOM `…/Potencia/{Definitivo\|Preliminar}/v_N/Balance_Psuf_AAMM_{def\|pre}.zip` | `raw\cp_potencia\` | Automático (definitivo si existe; si no, preliminar) |
 | Potencia | `CP_Potencia_AA_def.xlsm` (reliquidación anual) | CEN, cuando publica el balance anual definitivo | `raw\cp_potencia\` | **Manual**, una vez al año |
-| Potencia | `InformeSUFAA_{DEF\|PRO}_….xlsx` | [coordinador.cl → Potencia de suficiencia](https://www.coordinador.cl/mercados/documentos/potencia-de-suficiencia/) | `raw\psuf\` | **Manual**, cuando hay informe nuevo |
+| Potencia | `PSuficiencia_PreAAMM_vN.xlsx` (hasta 2509: `InformeSUFAA_PRO_AAMM_vN.xlsx`) | PLABACOM, mismo ZIP `Balance_Psuf`, carpeta `2.1. Potencia de suficiencia` | `raw\psuf\` | Automático |
+| Potencia | `InformeSUFAA_DEF_….xlsx` (reliquidación anual) | [coordinador.cl → Potencia de suficiencia](https://www.coordinador.cl/mercados/documentos/potencia-de-suficiencia/) | `raw\psuf\` | **Manual**, con cada reliquidación |
 | SSCC | `1_CUADROS_PAGO_SSCC_AAMM_def.xlsm` | PLABACOM `…/SSCC/Definitivo/v_N/Balance_SSCC_AAAA_mmm_def.zip` | `raw\sscc\` | Automático |
 | Energía | `Nivel-de-Contratacion-AAMM-vN.xlsx` | coordinador.cl `wp-content/uploads/<mes siguiente>/` | `raw\nivel_contratacion\` | Automático (versión más alta) |
 
@@ -171,6 +173,7 @@ python main.py --anio 2026 --mes 9 --solo-descargar
 python main.py --solo-procesar                      # procesa lo que haya en data\raw (ej. un InformeSUF nuevo)
 python -m scripts.validar_salidas                   # solo los controles
 python -m scripts.scraper.descargador sscc --anio 2026 --mes 9   # una fuente (te, psuf, sscc, nc)
+python -m scripts.scraper.descargador psuf-informes --desde 2026-01 --hasta 2026-11   # solo suficiencia, varios meses
 ```
 
 ### 4.3 Después de actualizar
@@ -216,12 +219,24 @@ Hay dos tipos de archivo y **no significan lo mismo**:
 
 ### 5.3 Potencia de suficiencia — `prepara_psuf.py`
 
-- **Un informe por año** (hoja `Resumen`): `DEF` gana a `PRO`; entre `PRO`, el de `AAMM` más reciente; luego la versión más alta. El año se reemplaza completo, salvo que ya tenga un `DEF` y llegue un `PRO`.
-- `AA` del nombre (`InformeSUF25…`) es el año del informe.
-- `tecnologia_grupo` = homologación de `TECNOLOGÍA` con `raw\diccionarios\Homologación potencia.xlsx` (`Tec1` → `Tecnología`). Las tecnologías nuevas se avisan (V13) y se agregan al diccionario.
-- **Columna de PSUF:** `PSUF`; si no existe, `PSUF DEF`. Los informes `PRO` recientes del CEN traen `PSUF PRE` y `PSUF DEF`; el dashboard usa `PSUF DEF` (verificado: `InformeSUF26_PRO_2606` coincide fila a fila, 11.872,8 MW; `PSUF PRE` suma 20.802,5 MW).
-- Se omiten filas sin PSUF numérico.
-- `PSuficiencia_Pre*.xlsx` (del ZIP del balance) es otra planilla de cálculo y no se usa.
+Hay tres cálculos del CEN y **no se combinan igual**:
+
+| Cálculo | Archivo | Ventana | Tratamiento |
+|---|---|---|---|
+| Mensual hasta 2025 | `InformeSUF25_PRO_AAMM` (hasta 2509), `PSuficiencia_PreAAMM` (2510–2512) | Año completo | El último reemplaza a los anteriores |
+| Mensual desde 2026 | `PSuficiencia_PreAAMM` | Solo el mes | Se acumulan ponderados por horas |
+| Reliquidación anual | `InformeSUFAA_DEF…` | Año completo | Reemplaza a los mensuales; la versión más alta gana |
+
+- **Valor vigente** (`psuf_AAAA.csv`, lo que lee Power BI; una fila por central): reliquidación (`estado = def`); si no hay, último mensual de ventana anual (`pre`); si no, acumulado (`acumulado`) = `Σ(PSUF_mes × horas_mes) / Σ horas_mes`, con 0 MW en los meses en que la unidad no aparece.
+- El acumulado es una **estimación**: la reliquidación recalcula con demandas máximas y disponibilidades reales. Los MW de distintos meses no se suman.
+- **Historial** (`psuf_historial_AAAA.csv`): todos los cálculos por unidad, con `tipo`, `periodo`, `version` y `horas`. Para una serie mensual filtrar `en_uso = 1`; si no, se suman dos versiones del mismo mes.
+- Si un mes tiene `PSuficiencia` e `InformeSUF`, se usa `PSuficiencia` aunque el otro tenga una versión mayor: los nombres y tecnologías difieren y mezclarlos dividiría centrales. En `v2_2`, el `_2` se trata como copia de la v2.
+- Versión 1 = balance preliminar; versión 2 = definitivo.
+- **Central:** se agrupan las unidades con igual ID (5 primeros dígitos), tecnología, subsistema y nombre sin el sufijo de unidad (`HE RALCO U1` y `U2` → `HE RALCO`).
+- **Tecnología:** las del formato nuevo se llevan a las categorías del `InformeSUF` (`Parques Fotovoltaicos` → `Solares`); PMGD se reconoce por el nombre, y Cerro Pabellón se corrige a `Geotérmica` (el CEN la trae como "Turbina Vapor - Carbón"). La original queda en `tecnologia_cen`.
+- `tecnologia_grupo` = homologación con `raw\diccionarios\Homologación potencia.xlsx` (`Tec1` → `Tecnología`). Las tecnologías nuevas se avisan (V13).
+- **Columna de PSUF:** `PSUF`, `PSUF DEF` o `Psuf_def`. Verificado: `PSuficiencia_Pre2606` suma lo mismo que `InformeSUF26_PRO_2606` (11.872,8 MW).
+- **Informes cargados antes de existir el historial:** los años sin informes nuevos en `raw\psuf` no se tocan (su CSV queda como está, sin historial). En los años que sí reciben informes, los de `raw\psuf\procesados` se incorporan solos. Para rehacer años cerrados desde `data\processed` (opcional; los reescribe agrupados por central): `python -m scripts.carga_historica --solo psuf`. Un definitivo sin historial no se reemplaza con mensuales.
 
 ### 5.4 Cuadros de pago SSCC — `prepara_sscc.py`
 
@@ -276,8 +291,9 @@ Corren al final de cada actualización (≈ 25 s). También se pueden correr sol
 | V13 | Suficiencia: PSUF ≥ 0 (ERROR); tecnologías sin homologar (aviso) | ERROR / aviso |
 | V14 | Ninguna fuente pierde meses ni más de 5% de filas por año respecto de la última corrida válida | ERROR |
 | V15 | Fuentes mensuales con más de 3 meses de atraso respecto de la más al día | aviso |
+| V16 | Suficiencia: el valor vigente coincide con el historial (ERROR); meses faltantes o solo preliminares en el acumulado (aviso) | ERROR / aviso |
 
-V14 es la red de seguridad general: la referencia se guarda en `data\final\_resumen_validacion.json` y solo se actualiza cuando la corrida es válida. Los umbrales están al inicio de `validar_salidas.py`.
+V14 no revisa la cantidad de filas de `psuf` (cambia al agrupar unidades o reliquidar); la cubren V16 y su historial. V14 es la red de seguridad general: la referencia se guarda en `data\final\_resumen_validacion.json` y solo se actualiza cuando la corrida es válida. Los umbrales están al inicio de `validar_salidas.py`.
 
 Las claves repetidas de Potencia, SSCC y Nivel de contratación **no** son error: vienen así del CEN (empresas con dos filas en el cuadro anual, varios ID por empresa y concepto en SSCC) y las sumas las incluyen igual que antes.
 
@@ -312,15 +328,16 @@ python -m pip install --user -r requirements-dev.txt     (solo la primera vez)
 python -m pytest tests/
 ```
 
-Resultado esperado: `61 passed` en unos segundos.
+Resultado esperado: `96 passed` en unos segundos.
 
 | Archivo | IDs | Qué prueba |
 |---|---|---|
 | `conftest.py` | — | Generadores de archivos sintéticos y `data\` temporal |
 | `test_comun.py` | U01–U05 | Fechas, mezcla por mes, un archivo por año, `def` sobre `pre`, decimales exactos al reescribir, insumos y `procesados\` |
-| `test_prepara.py` | U06–U17 | CMg (3 formatos y CMgR), potencia mensual/anual y prioridades, SSCC (criterio Power Query, estado por nombre, mes sin duplicar), nivel de contratación, elección del InformeSUF |
+| `test_prepara.py` | U06–U17 | CMg (3 formatos y CMgR), potencia mensual/anual y prioridades, SSCC (criterio Power Query, estado por nombre, mes sin duplicar), nivel de contratación, |
+| `test_psuf.py` | P01–P14 | Suficiencia: nombres y formatos del CEN, historial, acumulado, reliquidaciones, agrupación por central, migración y V16 |
 | `test_scraper.py` | U18–U24 | Reglas de extracción, ZIP anidado, lectura por Range (baja menos de la mitad del ZIP), descarga completa sin Range, URLs, Definitivo antes que Preliminar, no usa otro mes |
-| `test_validar_salidas.py` | U25–U39 | Cada control V01–V15 y que la restauración deje `data\final` idéntico |
+| `test_validar_salidas.py` | U25–U39 | Cada control V01–V15 (V16 en `test_psuf.py`) y que la restauración deje `data\final` idéntico |
 | `test_integracion.py` | I01–I09 | `main.py` completo: primera corrida, mes nuevo, idempotencia, restauración por validación / error / Ctrl+C, librería faltante, descarga simulada, argumentos inválidos |
 
 ---
@@ -348,6 +365,7 @@ Resultado esperado: `61 passed` en unos segundos.
 - **CMg julio 2024** solo tiene datos del 1 al 14 (archivo `CMgBarras_15_min_Salida_2407_filtered`; aviso V07).
 - **SSCC abril 2022:** el Excel del CEN trae PAGA con signo negativo y, en LUZ_DEL_NORTE/CO, RECIBE ≠ Balance (≈ 11,9 MM$). Se carga igual que antes.
 - **Nivel de contratación dic-2019:** CERRO_DOMINADOR_CSP tiene Retiro Total ≠ Libre + Regulado (aviso V12).
+- **Suficiencia, formato nuevo (desde 2510):** los nombres de empresa son la razón social (`ELEKTRAGEN` → `ELEKTRA GENERACIÓN S.A.`), lo que corta las series por empresa. Las tres centrales `Solar BESS` pasan a `Solares`, y unas pocas PMGD sin "PMGD" en el nombre quedan como no PMGD.
 - **Suficiencia 2025–2026:** en algunas filas PMGD el CEN trae `CENTRAL` y `EMPRESA` intercambiadas.
 - **Claves repetidas en el origen:** empresas con dos filas en el cuadro anual de potencia; varios ID por empresa y concepto en SSCC.
 
@@ -358,6 +376,13 @@ Resultado esperado: `61 passed` en unos segundos.
 ---
 
 ## 11. Historial de cambios
+
+**Diciembre 2026: potencia de suficiencia desde el ZIP del balance**
+
+- Desde 2510 el CEN reemplazó `InformeSUF…_PRO` por `PSuficiencia_PreAAMM`, dentro del ZIP `Balance_Psuf`. Se descarga y lee automáticamente; el formato antiguo sigue funcionando.
+- Nuevo `psuf_historial` con todos los cálculos. `psuf_AAAA.csv` mantiene sus columnas y pasa a ser el valor vigente (5.3), con el estado nuevo `acumulado`.
+- Una fila por central (antes algunas térmicas venían por unidad) en los años que se procesen desde ahora. La suma en MW no cambia.
+- Un informe antiguo ya no reemplaza a uno más nuevo; un nombre no reconocido se avisa y no detiene el proceso; las filas sin central o con PSUF en texto se omiten con aviso.
 
 **Noviembre 2026: revisión completa (formato del pipeline de generación)**
 

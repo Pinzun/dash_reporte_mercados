@@ -165,6 +165,27 @@ def escribir_informe_suf(path: Path, filas: list[tuple], primera_columna: str = 
     return path
 
 
+def escribir_psuficiencia(path: Path, filas: list[tuple], mes: pd.Timestamp, hoja: str = "Resultados",
+                          columnas_psuf: tuple[str, str] = ("Psuf_pre [MW]", "Psuf_def [MW]"),
+                          anual: bool = False, demanda: float | None = None) -> Path:
+    """PSuficiencia_PreAAMM_vN.xlsx (desde 2510). filas: (id, empresa, unidad, tecnologia, subsistema, psuf_def)."""
+    df = pd.DataFrame([(*f[:5], f[5] * 1.8, f[5]) for f in filas],
+                      columns=["Potencia id", "Nombre empresa", "Nombre unidad generadora",
+                               "Tipo tecnologia", "Subsistema", *columnas_psuf])
+    ini = pd.Timestamp(mes.year, 1, 1) if anual else mes
+    fin = pd.Timestamp(mes.year + 1, 1, 1) if anual else mes + pd.offsets.MonthBegin(1)
+    total = sum(f[5] for f in filas) if demanda is None else demanda
+    par = pd.DataFrame([("Calculo", "Preliminar Mensual"), ("Periodo", mes.to_pydatetime()), ("Version", "v2"),
+                        ("Fecha Inicial", ini.to_pydatetime()), ("Fecha Final", fin.to_pydatetime()),
+                        ("Demanda punta s1 [MW]", 1.0), ("Demanda final s1 [MW]", total),
+                        ("Demanda final s2 [MW]", 0.0)], columns=["Parametro", "Valores"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with pd.ExcelWriter(path, engine="openpyxl") as w:
+        par.to_excel(w, sheet_name="Parametros", index=False)
+        df.to_excel(w, sheet_name=hoja, index=False)
+    return path
+
+
 def escribir_homologacion(path: Path, pares: dict[str, str]) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame({"Tec1": list(pares), "Tecnología": list(pares.values())}).to_excel(path, index=False)

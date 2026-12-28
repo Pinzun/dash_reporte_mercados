@@ -1,0 +1,97 @@
+/// CMg real horario por barra (promedio de los 4 cuartos de hora). Fuente: data/final/cmg.
+table 'Costos marginales'
+	lineageTag: 1182a1e5-5d20-4934-89a3-11bd86209bec
+
+	measure Hoy = TODAY()
+		formatString: yyyy-mm
+		lineageTag: d7ae1cb8-4a2e-4679-abdc-e0afebf17b55
+
+		annotation PBI_FormatHint = {"isDateTimeCustom":true}
+
+	/// Promedio del CMg en horas solares (9 a 19).
+	measure 'CMg solar' = CALCULATE(AVERAGE('Costos marginales'[CMg[USD/MWh]]]), 'Costos marginales'[HORA] IN {9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19})
+		formatString: #,0.00
+		lineageTag: 005512ba-8b46-4e5d-a4ec-0790d01a002c
+
+	/// Promedio del CMg en horas no solares (1 a 8 y 20 a 24).
+	measure 'CMg no solar' = CALCULATE(AVERAGE('Costos marginales'[CMg[USD/MWh]]]), 'Costos marginales'[HORA] IN {1, 2, 3, 4, 5, 6, 7, 8, 20, 21, 22, 23, 24})
+		formatString: #,0.00
+		lineageTag: 6e273c59-f0bf-420c-a17d-029484f20d1b
+
+	/// Promedio de los spreads diarios por barra: |CMg no solar - CMg solar| de cada día y barra (días sin ambos grupos de horas se omiten).
+	measure Spread =
+			AVERAGEX(
+				SUMMARIZE('Costos marginales', 'Costos marginales'[Fecha], 'Costos marginales'[BARRA]),
+				VAR s = [CMg solar]
+				VAR n = [CMg no solar]
+				RETURN IF(NOT ISBLANK(s) && NOT ISBLANK(n), ABS(n - s))
+			)
+		formatString: #,0.00
+		lineageTag: a2622cb6-6591-46ca-a760-7b56ae4b57f3
+
+	/// Último mes con datos de costos marginales (no depende de los segmentadores). Tarjeta "Última Actualización".
+	measure 'Último mes CMg' =
+			VAR f = CALCULATE(MAX('Costos marginales'[Fecha]), REMOVEFILTERS())
+			VAR t = FORMAT(f, "mmmm yyyy")
+			RETURN IF(ISBLANK(f), "Sin datos", UPPER(LEFT(t, 1)) & MID(t, 2, 50))
+		lineageTag: 85e5869a-ee89-4a50-b5ea-9826e6b8b5c7
+
+	column Fecha
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 0df03c4b-b747-429a-b8c1-c01aa9cbc5c4
+		summarizeBy: none
+		sourceColumn: Fecha
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	/// Clave AAAAMMDD; relación con Calendario
+	column fecha_id
+		dataType: int64
+		formatString: 0
+		lineageTag: 7093d95d-7f3c-441d-a063-8282b6208ba7
+		summarizeBy: none
+		sourceColumn: fecha_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column HORA
+		dataType: int64
+		formatString: 0
+		lineageTag: 5e4cbbdb-f8ce-4383-b4c0-f510de8d8189
+		summarizeBy: sum
+		sourceColumn: HORA
+
+		annotation SummarizationSetBy = Automatic
+
+	column BARRA
+		dataType: string
+		lineageTag: 0fd88a9c-135a-4363-906c-977c1591ff78
+		summarizeBy: none
+		sourceColumn: BARRA
+
+		annotation SummarizationSetBy = Automatic
+
+	column CMg[USD/MWh]
+		dataType: double
+		lineageTag: 50c74b20-bfb7-47cf-9b7a-333dc2aeaa29
+		summarizeBy: sum
+		sourceColumn: CMg[USD/MWh]
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Costos marginales' = m
+		mode: import
+		source =
+				let
+				    Origen = LeerFinal("cmg"),
+				    Fechas = Table.TransformColumns(Origen, {{"fecha", each Date.FromText(_, [Format = "yyyy-MM-dd"]), type date}}),
+				    Tipos = Table.TransformColumnTypes(Fechas, {{"fecha_id", Int64.Type}, {"hora", Int64.Type}, {"barra", type text}, {"cmg_usd_mwh", type number}}, "en-US"),
+				    Nombres = Table.RenameColumns(Tipos, {{"fecha", "Fecha"}, {"hora", "HORA"}, {"barra", "BARRA"}, {"cmg_usd_mwh", "CMg[USD/MWh]"}})
+				in
+				    Nombres
+
+	annotation PBI_ResultType = Table
+

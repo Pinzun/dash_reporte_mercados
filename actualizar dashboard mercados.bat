@@ -17,12 +17,12 @@ echo.
 echo  [1] DESCARGA    Datos desde PLABACOM y coordinador.cl
 echo                  hacia data\raw (solo los archivos necesarios)
 echo  [2] PROCESO     Tablas para Power BI en data\final
-echo  [3] VALIDACION  Controles V01-V15; si hay ERROR se
+echo  [3] VALIDACION  Controles V01-V16; si hay ERROR se
 echo                  restaura data\final como estaba
 echo  [4] LIMPIEZA    Eliminacion de archivos temporales
 echo.
-echo  Insumo manual: informe de Potencia de Suficiencia
-echo  (InformeSUF*.xlsx) en data\raw\psuf, si hay uno nuevo.
+echo  Insumo manual: reliquidacion anual de suficiencia
+echo  (InformeSUFAA_DEF*.xlsx) en data\raw\psuf, si hay una nueva.
 echo.
 echo  Al terminar, el refresh de Power BI se hace a mano.
 echo.

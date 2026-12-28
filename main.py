@@ -13,7 +13,7 @@ Etapas:
                 Si pasa, los insumos se mueven a data/raw/<fuente>/procesados/.
   4. Limpieza  → borra ZIPs completos de data/descargados/ (solo si hubo que bajarlos)
 
-Insumo manual: Potencia de suficiencia (InformeSUF*.xlsx) en data/raw/psuf/.
+Insumo manual: reliquidación anual de suficiencia (InformeSUFAA_DEF*.xlsx) en data/raw/psuf/.
 El refresh de Power BI se hace manualmente después de correr el pipeline.
 
 Uso:
@@ -83,7 +83,7 @@ def etapa_descarga(anio: int, mes: int, data_dir: Path | None = None) -> list[st
     _log(f"ETAPA 1 — DESCARGA ({anio}-{mes:02d})")
     d.ARCHIVOS_NO_ENCONTRADOS.clear()
     d.descargar_lote_plabacom(anio, mes, data_dir)         # CMg (03 Bases de Datos)
-    d.descargar_suficiencia_potencia(anio, mes, data_dir)  # Cuadro de pago potencia
+    d.descargar_suficiencia_potencia(anio, mes, data_dir)  # Cuadro de pago y potencia de suficiencia
     d.descargar_sscc(anio, mes, data_dir)                  # Cuadro de pagos SSCC
     d.descargar_nivel_contratacion(anio, mes, data_dir)    # Nivel de contratación
     return list(d.ARCHIVOS_NO_ENCONTRADOS)

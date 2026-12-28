@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "reporte_mercados"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "447fac16-9749-42e4-9d01-3147edec84f8"
+  }
+}

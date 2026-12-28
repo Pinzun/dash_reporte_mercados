@@ -63,6 +63,21 @@ def test_U18_extraer_zip_local_aplica_reglas(tmp_path, data):
     assert (data / "raw/cp_potencia/BPre Cuadro de Pago_may26_v5_def.xlsm").read_bytes() == b"cuadro"
 
 
+def test_U18b_balance_psuf_trae_tambien_la_suficiencia(tmp_path, data):
+    ruta = tmp_path / "Balance_Psuf_2611_def.zip"
+    carpeta = "02. Flujo de potencia/2.1. Potencia de suficiencia/"
+    ruta.write_bytes(_zip({
+        carpeta + "PSuficiencia_Pre2611_v2.0.xlsx": b"psuf",
+        carpeta + "Modificaciones_pro2611_v2.pdf": b"pdf",
+        carpeta + "Estimacion_Demanda_Subsistemas_PSUF_PRO_202509_v2.xlsx": b"otro",
+        "06. Cuadro de pago/BPre Cuadro de Pago_nov26_v5_def.xlsm": b"cuadro",
+    }))
+    assert [p.name for p in extractor.extraer_zip(ruta, data, destinos=("psuf",))] == ["PSuficiencia_Pre2611_v2.0.xlsx"]
+    assert not list((data / "raw/cp_potencia").glob("*.xlsm"))
+    assert len(extractor.extraer_zip(ruta, data)) == 2
+    assert (data / "raw/psuf/PSuficiencia_Pre2611_v2.0.xlsx").read_bytes() == b"psuf"
+
+
 def test_U19_zip_anidado_de_cmg(tmp_path, data):
     interno = _zip({"cmg2607_15min_formateado.csv": b"FECHA;HORA\n"})
     ruta = tmp_path / "03 Bases de Datos_2607_BD01.zip"
