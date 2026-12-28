@@ -318,41 +318,41 @@ def descargar_sscc(
 # Coordinador.cl — Nivel de contratación
 # ======================================================
 
-def _nivel_contratacion_url(anio: int, mes: int, version: int = 1) -> str:
+def _nivel_contratacion_url(anio: int, mes: int, version: int | None = 1) -> str:
     """
     El archivo del mes MM/YYYY se publica en la carpeta del mes siguiente.
-    Ejemplo: junio 2026 (2606) → /2026/07/Nivel-de-Contratacion-2606-v2.xlsx
+    Ejemplos:
+      /2026/07/Nivel-de-Contratacion-2606-v2.xlsx
+      /2026/10/Nivel-de-Contratacion-2609.xlsx   (sin sufijo de versión)
     """
     publicacion = _add_months(date(anio, mes, 1), 1)
-    yy     = f"{anio % 100:02d}"
-    mm     = f"{mes:02d}"
-    nombre = f"Nivel-de-Contratacion-{yy}{mm}-v{version}.xlsx"
+    sufijo = f"-v{version}" if version else ""
+    nombre = f"Nivel-de-Contratacion-{anio % 100:02d}{mes:02d}{sufijo}.xlsx"
     return _normalize_host(
         f"https://www.coordinador.cl/wp-content/uploads"
         f"/{publicacion:%Y/%m}/{nombre}"
     )
 
 
+
 def _resolver_nc_url(anio: int, mes: int, max_version: int = 5) -> str | None:
-    """Busca la versión más alta disponible (v_max → v1)."""
+    """Busca la versión más alta (v_max → v1) y, si no hay, el archivo sin sufijo."""
+    candidatos = [*range(max_version, 0, -1), None]
     with requests.Session() as s:
         s.headers.update(BROWSER_HEADERS)
         try:
             s.get("https://www.coordinador.cl/", timeout=8)
         except Exception:
             pass
-        for v in range(max_version, 0, -1):
+        for v in candidatos:
             url = _nivel_contratacion_url(anio, mes, version=v)
             try:
-                r = s.get(
-                    _normalize_host(url),
-                    timeout=12,
-                    stream=True,
-                    headers={"Referer": _dir_referer(url)},
-                )
-                if r.status_code == 200:
-                    log_info(f"[nc] {anio}-{mes:02d} → v{v} encontrada")
-                    return url
+                with s.get(url, timeout=12, stream=True,
+                           headers={"Referer": _dir_referer(url)}) as r:
+                    if r.status_code in (200, 206, 403):
+                        etiqueta = f"v{v}" if v else "sin versión"
+                        log_info(f"[nc] {anio}-{mes:02d} → {etiqueta} (status={r.status_code})")
+                        return url
             except Exception:
                 continue
     return None
