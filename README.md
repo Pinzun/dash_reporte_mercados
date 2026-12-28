@@ -230,6 +230,7 @@ Hay tres cálculos del CEN y **no se combinan igual**:
 - **Valor vigente** (`psuf_AAAA.csv`, lo que lee Power BI; una fila por central): reliquidación (`estado = def`); si no hay, último mensual de ventana anual (`pre`); si no, acumulado (`acumulado`) = `Σ(PSUF_mes × horas_mes) / Σ horas_mes`, con 0 MW en los meses en que la unidad no aparece.
 - El acumulado es una **estimación**: la reliquidación recalcula con demandas máximas y disponibilidades reales. Los MW de distintos meses no se suman.
 - **Historial** (`psuf_historial_AAAA.csv`): todos los cálculos por unidad, con `tipo`, `periodo`, `version` y `horas`. Para una serie mensual filtrar `en_uso = 1`; si no, se suman dos versiones del mismo mes.
+- Si un mes tiene `PSuficiencia` e `InformeSUF`, se usa `PSuficiencia` aunque el otro tenga una versión mayor: los nombres y tecnologías difieren y mezclarlos dividiría centrales. En `v2_2`, el `_2` se trata como copia de la v2.
 - Versión 1 = balance preliminar; versión 2 = definitivo.
 - **Central:** se agrupan las unidades con igual ID (5 primeros dígitos), tecnología, subsistema y nombre sin el sufijo de unidad (`HE RALCO U1` y `U2` → `HE RALCO`).
 - **Tecnología:** las del formato nuevo se llevan a las categorías del `InformeSUF` (`Parques Fotovoltaicos` → `Solares`); PMGD se reconoce por el nombre, y Cerro Pabellón se corrige a `Geotérmica` (el CEN la trae como "Turbina Vapor - Carbón"). La original queda en `tecnologia_cen`.
@@ -327,14 +328,14 @@ python -m pip install --user -r requirements-dev.txt     (solo la primera vez)
 python -m pytest tests/
 ```
 
-Resultado esperado: `93 passed` en unos segundos.
+Resultado esperado: `96 passed` en unos segundos.
 
 | Archivo | IDs | Qué prueba |
 |---|---|---|
 | `conftest.py` | — | Generadores de archivos sintéticos y `data\` temporal |
 | `test_comun.py` | U01–U05 | Fechas, mezcla por mes, un archivo por año, `def` sobre `pre`, decimales exactos al reescribir, insumos y `procesados\` |
 | `test_prepara.py` | U06–U17 | CMg (3 formatos y CMgR), potencia mensual/anual y prioridades, SSCC (criterio Power Query, estado por nombre, mes sin duplicar), nivel de contratación, |
-| `test_psuf.py` | P01–P13 | Suficiencia: nombres y formatos del CEN, historial, acumulado, reliquidaciones, agrupación por central, migración y V16 |
+| `test_psuf.py` | P01–P14 | Suficiencia: nombres y formatos del CEN, historial, acumulado, reliquidaciones, agrupación por central, migración y V16 |
 | `test_scraper.py` | U18–U24 | Reglas de extracción, ZIP anidado, lectura por Range (baja menos de la mitad del ZIP), descarga completa sin Range, URLs, Definitivo antes que Preliminar, no usa otro mes |
 | `test_validar_salidas.py` | U25–U39 | Cada control V01–V15 (V16 en `test_psuf.py`) y que la restauración deje `data\final` idéntico |
 | `test_integracion.py` | I01–I09 | `main.py` completo: primera corrida, mes nuevo, idempotencia, restauración por validación / error / Ctrl+C, librería faltante, descarga simulada, argumentos inválidos |

@@ -19,6 +19,8 @@ Salidas:
        c) si no: promedio de los mensuales ponderado por horas          estado = acumulado
           Σ(PSUF_mes × horas_mes) / Σ horas_mes, con 0 MW en los meses en que la unidad
           no aparece. Es una estimación, no reemplaza la reliquidación del CEN.
+     Si un mes tiene PSuficiencia e InformeSUF se usa PSuficiencia: los nombres y tecnologías
+     difieren entre formatos y mezclarlos dividiría centrales.
      Hasta 2025 cada mensual recalcula el año completo; desde 2026 cubre solo su mes.
 
 Central: unidades con igual ID de central (5 dígitos), tecnología, subsistema y nombre
@@ -55,7 +57,8 @@ ANIO_VENTANA_MENSUAL = 2026       # desde este año el CEN calcula cada mes por 
 HORAS_VENTANA_ANUAL  = 800        # más horas que un mes → la ventana es el año
 TOL_DEMANDA_MW       = 1.0        # Σ PSUF definitiva vs demanda de punta del informe
 
-_VERSION = r"(?:[-_ ]+v(\d+)(?:[._](\d+))?)?"
+# "v2.1" es la versión 2.1; en "v2_2" el "_2" es una copia (idéntica a la v2 del ZIP).
+_VERSION = r"(?:[-_ ]+v(\d+)(?:\.(\d+))?)?"
 PATRON_INFORME = re.compile(r"^InformeSUF(\d{2})[-_ ](DEF|PRO)(?:[-_ ](\d{4}))?" + _VERSION, re.I)
 PATRON_PSUF    = re.compile(r"^PSuficiencia_(Pre|Def)(\d{2})(\d{2})?" + _VERSION, re.I)
 
@@ -110,6 +113,10 @@ def identificar(ruta: Path) -> Calculo | None:
                    f"{int(v or 0)}.{int(sub or 0)}")
 
 
+def es_formato_nuevo(nombre: str) -> bool:
+    return nombre.lower().startswith("psuficiencia")
+
+
 def leer_homologacion(carpeta: Path = DICCIONARIOS_DIR) -> dict[str, str]:
     ruta = carpeta / ARCHIVO_HOMOLOGACION
     if not ruta.exists():
@@ -121,8 +128,8 @@ def leer_homologacion(carpeta: Path = DICCIONARIOS_DIR) -> dict[str, str]:
 
 # ── Lectura de informes ───────────────────────────────────────────────────────
 def nombre_central(unidad: str) -> str:
-    """'HE RALCO U1' → 'HE RALCO'; quita también la marca [EN_REVISION]."""
-    limpio = re.sub(r"\s*\[en_revision\]\s*", " ", unidad, flags=re.I).strip()
+    """'HE RALCO U1' → 'HE RALCO'; quita también las marcas [EN_REVISION] y [NO_MOSTRAR]."""
+    limpio = " ".join(re.sub(r"\[(?:en_revision|no_mostrar)\]", " ", unidad, flags=re.I).split())
     return SUFIJO_UNIDAD.sub("", limpio) or limpio
 
 
@@ -233,12 +240,13 @@ def leer_historial(ruta: Path) -> pd.DataFrame:
 
 def calculos_en_uso(historial: pd.DataFrame) -> list[tuple]:
     """Claves (tipo, periodo, versión) de los cálculos de un año que forman el valor vigente."""
-    calculos = historial[CLAVE_CALCULO + ["horas"]].drop_duplicates(CLAVE_CALCULO)
-    ultimo: dict[tuple, tuple] = {}     # (tipo, periodo) → (versión más alta, horas)
-    for tipo, periodo, version, horas in calculos.itertuples(index=False):
+    calculos = historial[CLAVE_CALCULO + ["horas", "archivo"]].drop_duplicates(CLAVE_CALCULO)
+    ultimo: dict[tuple, tuple] = {}     # (tipo, periodo) → (versión, horas, prioridad)
+    for tipo, periodo, version, horas, archivo in calculos.itertuples(index=False):
+        prioridad = (tipo == MENSUAL and es_formato_nuevo(archivo), _orden_version(version))
         previa = ultimo.get((tipo, periodo))
-        if previa is None or _orden_version(version) > _orden_version(previa[0]):
-            ultimo[tipo, periodo] = (version, horas)
+        if previa is None or prioridad > previa[2]:
+            ultimo[tipo, periodo] = (version, horas, prioridad)
     for tipo in (RELIQUIDACION, MENSUAL):
         periodos = sorted(p for t, p in ultimo if t == tipo)
         if not periodos:
@@ -301,14 +309,23 @@ def calcular_vigente(historial: pd.DataFrame) -> pd.DataFrame:
 
 
 def procesar_psuf(archivos: list[Path], carpeta_final: Path,
-                  carpeta_diccionarios: Path = DICCIONARIOS_DIR) -> list[Path]:
-    """Agrega los informes al historial y recalcula el valor vigente de sus años."""
+                  carpeta_diccionarios: Path = DICCIONARIOS_DIR,
+                  opcionales: frozenset[Path] = frozenset()) -> list[Path]:
+    """
+    Agrega los informes al historial y recalcula el valor vigente de sus años.
+    Si uno de los `opcionales` no se puede leer, se avisa y se sigue sin él.
+    """
+    con_nuevo = _periodos_formato_nuevo(carpeta_final.parent / HISTORIAL) | {
+        c.periodo for a in archivos if es_formato_nuevo(a.name) and (c := identificar(a)) and c.tipo == MENSUAL}
     por_calculo: dict[tuple, tuple[Calculo, Path]] = {}
     for a in archivos:
         calculo = identificar(a)
         if calculo is None:
             log_aviso(f"{a.name}: nombre no reconocido (se espera InformeSUFAA_DEF|PRO_AAMM_vN "
                       f"o PSuficiencia_PreAAMM_vN); se ignora.")
+            continue
+        if calculo.tipo == MENSUAL and calculo.periodo in con_nuevo and not es_formato_nuevo(a.name):
+            log_info(f"Suficiencia: se omite {a.name}; para {calculo.periodo} se usa PSuficiencia.")
             continue
         por_calculo[calculo.clave] = (calculo, a)
     if not por_calculo:
@@ -317,7 +334,14 @@ def procesar_psuf(archivos: list[Path], carpeta_final: Path,
     homologacion = leer_homologacion(carpeta_diccionarios)
     nuevos: dict[int, list[pd.DataFrame]] = {}
     for calculo, ruta in por_calculo.values():
-        nuevos.setdefault(calculo.anio, []).append(leer_informe(ruta, homologacion))
+        try:
+            informe = leer_informe(ruta, homologacion)
+        except Exception as e:
+            if ruta not in opcionales:
+                raise
+            log_aviso(f"{ruta.name} (de procesados/) no se pudo leer y se omite: {e}")
+            continue
+        nuevos.setdefault(calculo.anio, []).append(informe)
 
     escritas = []
     for anio, partes in sorted(nuevos.items()):
@@ -359,6 +383,15 @@ def _claves_historial(carpeta: Path) -> set[tuple]:
     return claves
 
 
+def _periodos_formato_nuevo(carpeta: Path) -> set[int]:
+    periodos: set[int] = set()
+    for ruta in carpeta.glob(f"{HISTORIAL}_*.csv"):
+        h = leer_historial(ruta)
+        periodos |= {int(p) for p, t, a in h[["periodo", "tipo", "archivo"]].drop_duplicates().itertuples(index=False)
+                     if t == MENSUAL and es_formato_nuevo(a)}
+    return periodos
+
+
 def preparar_psuf(base: Path | None = None, mover: bool = True) -> list[Path]:
     """
     Etapa del pipeline: raw/psuf → final/psuf_historial/ y final/psuf/.
@@ -379,7 +412,8 @@ def preparar_psuf(base: Path | None = None, mover: bool = True) -> list[Path]:
     antiguos = [a for a in listar_insumos(carpeta / PROCESADOS, PATRONES)
                 if (c := identificar(a)) and c.anio in anios and c.clave not in ya]
     dicc = (base / "raw" / "diccionarios") if base else DICCIONARIOS_DIR
-    procesar_psuf(antiguos + nuevos, final_dir("psuf", base), dicc)   # los de raw/psuf tienen prioridad
+    procesar_psuf(antiguos + nuevos, final_dir("psuf", base), dicc,   # los de raw/psuf tienen prioridad
+                  opcionales=frozenset(antiguos))
     if mover:
         mover_a_procesados(nuevos)
     return nuevos

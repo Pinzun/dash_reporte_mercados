@@ -1,4 +1,4 @@
-"""P01–P13: potencia de suficiencia — formatos, historial, valor vigente y control V16."""
+"""P01–P14: potencia de suficiencia — formatos, historial, valor vigente y control V16."""
 from datetime import date
 from pathlib import Path
 
@@ -36,6 +36,7 @@ def a(mw, unidad="PFV A", id_="00001-00000-C", empresa="E1"):
 @pytest.mark.parametrize("nombre,esperado", [
     ("InformeSUF25_PRO_2509_v2.xlsx", Calculo(2025, "mensual", 202509, "2.0")),
     ("InformeSUF25-PRO-2509-v3.xlsx", Calculo(2025, "mensual", 202509, "3.0")),
+    ("InformeSUF26_PRO_2604_v2_2.xlsx", Calculo(2026, "mensual", 202604, "2.0")),
     ("InformeSUF24_DEF_v1.xlsx", Calculo(2024, "reliquidacion", 202412, "1.0")),
     ("PSuficiencia_Pre2604_v2.1.xlsx", Calculo(2026, "mensual", 202604, "2.1")),
     ("PSuficiencia_Pre2512_v2.xlsx", Calculo(2025, "mensual", 202512, "2.0")),
@@ -47,6 +48,7 @@ def test_P01_identifica_por_nombre(nombre, esperado):
 @pytest.mark.parametrize("unidad,central", [
     ("HE RALCO U1", "HE RALCO"), ("TER TOCOPILLA U16-TG-TV", "TER TOCOPILLA"), ("TER ATACAMA CC1-TG1", "TER ATACAMA"),
     ("TER OLIVOS (U61-U72)", "TER OLIVOS"), ("BESS ALFALFAL VR2", "BESS ALFALFAL"),
+    ("HP QUELTEHUES U3 [NO_MOSTRAR]", "HP QUELTEHUES"),
     ("HP LA CONFIANZA U1 [EN_REVISION]", "HP LA CONFIANZA"), ("BESS ANDES SOLAR IV", "BESS ANDES SOLAR IV")])
 def test_P02_nombre_de_central(unidad, central):
     assert nombre_central(unidad) == central
@@ -173,6 +175,25 @@ def test_P12_no_toca_anios_sin_informes_nuevos(data, capsys):
 def vigente_columnas():
     from scripts.prepara_psuf import COLUMNAS
     return COLUMNAS
+
+
+def test_P14_no_mezcla_formatos_ni_falla_por_informes_antiguos(data, capsys):
+    """Caso real: InformeSUF26 v2_2 en procesados/, uno con las columnas corridas."""
+    import main
+    insumos_completos(data)
+    viejos = data / "raw/psuf/procesados"
+    escribir_informe_suf(viejos / "InformeSUF26_PRO_2601_v2_2.xlsx", [("C1", "E1", "Solar", 1, 99.0)])
+    escribir_informe_suf(viejos / "InformeSUF26_PRO_2602_v2_2.xlsx", [("E1", "Solar", "1", 5.0, "00001-00000-C")])
+    escribir_informe_suf(viejos / "InformeSUF26_PRO_2603_v2_2.xlsx", [("E1", "Solar", "1", 5.0, "00001-00000-C")])
+    for aamm, version in ((2601, "v1"), (2602, "v2.1")):
+        mensual(data, aamm, [a(10.0)], version=version)
+    assert main.main(["--solo-procesar"], data_dir=data) == 0
+    out = capsys.readouterr().out
+    assert "InformeSUF26_PRO_2603_v2_2.xlsx (de procesados/) no se pudo leer" in out
+    assert vigente(data)["central"].tolist() == ["PFV A"] and vigente(data)["psuf_mw"].tolist() == [10.0]
+    escribir_informe_suf(data / "raw/psuf/InformeSUF26_PRO_2601_v3.xlsx", [("C1", "E1", "Solar", 1, 99.0)])
+    preparar_psuf(data)                                                         # tampoco si llega después
+    assert vigente(data)["psuf_mw"].tolist() == [10.0]
 
 
 def test_P13_V16_vigente_e_historial(data, capsys):
