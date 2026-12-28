@@ -1,0 +1,83 @@
+/// Calendario propio (relación por fecha_id). Usar Calendario[Año]/[Mes]/[Día] en los gráficos, no jerarquías automáticas.
+table Calendario
+	lineageTag: d74ed8f9-d443-4c3f-a54a-bf62e16fa96f
+	dataCategory: Time
+
+	column fecha
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		lineageTag: 7b9fe2c3-a892-4d30-81e1-bdff8f165194
+		summarizeBy: none
+		sourceColumn: fecha
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	/// Clave AAAAMMDD
+	column fecha_id
+		dataType: int64
+		formatString: 0
+		lineageTag: 86d03399-a92c-4f8b-bb8d-b825ae80f166
+		summarizeBy: none
+		sourceColumn: fecha_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Año
+		dataType: int64
+		formatString: 0
+		lineageTag: 85247630-31f8-40d4-91f2-b7e5e110e437
+		summarizeBy: none
+		sourceColumn: Año
+
+		annotation SummarizationSetBy = Automatic
+
+	column MesNum
+		dataType: int64
+		formatString: 0
+		lineageTag: db5b853f-7327-4ea0-bb99-09d11e0186cb
+		summarizeBy: none
+		sourceColumn: MesNum
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Nombre del mes en español (minúscula), ordenado por MesNum.
+	column Mes
+		dataType: string
+		lineageTag: 28313c8f-dfc1-4840-8c27-3445f7c01900
+		summarizeBy: none
+		sourceColumn: Mes
+		sortByColumn: MesNum
+
+		annotation SummarizationSetBy = Automatic
+
+	column Día
+		dataType: int64
+		formatString: 0
+		lineageTag: 47e97f68-6c45-4c8f-8edc-fd1a0c6e8eb0
+		summarizeBy: none
+		sourceColumn: Día
+
+		annotation SummarizationSetBy = Automatic
+
+	partition Calendario = m
+		mode: import
+		source =
+				let
+				    // Desde el primer año con datos (nivel de contratación, 2019) hasta el fin del año en curso
+				    Inicio = #date(2019, 1, 1),
+				    Fin = Date.EndOfYear(Date.From(DateTime.LocalNow())),
+				    Fechas = List.Dates(Inicio, Duration.Days(Fin - Inicio) + 1, #duration(1, 0, 0, 0)),
+				    Tabla = Table.FromList(Fechas, Splitter.SplitByNothing(), type table [fecha = date]),
+				    Id = Table.AddColumn(Tabla, "fecha_id", each Date.Year([fecha]) * 10000 + Date.Month([fecha]) * 100 + Date.Day([fecha]), Int64.Type),
+				    Anio = Table.AddColumn(Id, "Año", each Date.Year([fecha]), Int64.Type),
+				    MesNum = Table.AddColumn(Anio, "MesNum", each Date.Month([fecha]), Int64.Type),
+				    Mes = Table.AddColumn(MesNum, "Mes", each Text.Lower(Date.MonthName([fecha], "es-CL")), type text),
+				    Dia = Table.AddColumn(Mes, "Día", each Date.Day([fecha]), Int64.Type)
+				in
+				    Dia
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,85 @@
+/// Inyecciones y retiros mensuales por empresa (retiros negativos). Fuente: data/final/nivel_contratacion.
+table 'Nivel de contratacion'
+	lineageTag: c1fc37c1-ff5b-4e7a-8098-de549c1e63c8
+
+	/// Último mes con datos de nivel de contratación (no depende de los segmentadores). Tarjeta "Última Actualización".
+	measure 'Último mes contratación' =
+			VAR f = CALCULATE(MAX('Nivel de contratacion'[Fecha]), REMOVEFILTERS())
+			VAR t = FORMAT(f, "mmmm yyyy")
+			RETURN IF(ISBLANK(f), "Sin datos", UPPER(LEFT(t, 1)) & MID(t, 2, 50))
+		lineageTag: 18a90fc5-6edc-400b-a105-8b3a694c8be6
+
+	column Valor2 = if('Nivel de contratacion'[Tipo]="Físico", 'Nivel de contratacion'[Valor]/1000000, 'Nivel de contratacion'[Valor]/1000000)
+		lineageTag: 05613152-6524-4bcb-bd7c-34cc4007c53e
+		summarizeBy: sum
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column Fecha
+		dataType: dateTime
+		formatString: mmmm "de" yyyy
+		lineageTag: d15adb2e-824d-483e-a949-c57358918876
+		summarizeBy: none
+		sourceColumn: Fecha
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	/// Clave AAAAMMDD; relación con Calendario
+	column fecha_id
+		dataType: int64
+		formatString: 0
+		lineageTag: ab740478-8258-458f-a7c1-e6462cf2c3f9
+		summarizeBy: none
+		sourceColumn: fecha_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Empresa
+		dataType: string
+		lineageTag: 749058a4-fd21-4fb1-839b-d242fbfdeca1
+		summarizeBy: none
+		sourceColumn: Empresa
+
+		annotation SummarizationSetBy = Automatic
+
+	column Tipo
+		dataType: string
+		lineageTag: 214dba11-85d7-4270-bbf8-e041220dba47
+		summarizeBy: none
+		sourceColumn: Tipo
+
+		annotation SummarizationSetBy = Automatic
+
+	column Accion
+		dataType: string
+		lineageTag: 10ce2ccc-3018-4642-81a5-cdcf527c4417
+		summarizeBy: none
+		sourceColumn: Accion
+
+		annotation SummarizationSetBy = Automatic
+
+	column Valor
+		dataType: double
+		lineageTag: ff6e1cf1-8e0f-4762-bf9e-f55427f3afe1
+		summarizeBy: sum
+		sourceColumn: Valor
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Nivel de contratacion' = m
+		mode: import
+		source =
+				let
+				    Origen = LeerFinal("nivel_contratacion"),
+				    Fechas = Table.TransformColumns(Origen, {{"fecha", each Date.FromText(_, [Format = "yyyy-MM-dd"]), type date}}),
+				    Tipos = Table.TransformColumnTypes(Fechas, {{"fecha_id", Int64.Type}, {"empresa", type text}, {"tipo", type text}, {"accion", type text}, {"valor", type number}}, "en-US"),
+				    Nombres = Table.RenameColumns(Tipos, {{"fecha", "Fecha"}, {"empresa", "Empresa"}, {"tipo", "Tipo"}, {"accion", "Accion"}, {"valor", "Valor"}})
+				in
+				    Nombres
+
+	annotation PBI_ResultType = Table
+

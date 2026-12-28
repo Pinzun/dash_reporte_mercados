@@ -1,0 +1,22 @@
+model Model
+	culture: es-CL
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: es-CL
+	dataAccessOptions
+		fastCombine
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation PBI_QueryOrder = ["RutaDatos", "LeerFinal", "Calendario", "Nivel de contratacion", "Potencia de suficiencia", "Cuadros de pago potencia", "Cuadros de pago SSCC", "Costos marginales"]
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_ProTooling = ["DevMode"]
+
+ref table Calendario
+ref table 'Nivel de contratacion'
+ref table 'Potencia de suficiencia'
+ref table 'Cuadros de pago potencia'
+ref table 'Cuadros de pago SSCC'
+ref table 'Costos marginales'
+

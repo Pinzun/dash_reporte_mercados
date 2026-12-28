@@ -1,0 +1,58 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "37c21012c2927917241d",
+  "displayName": "Costos Marginales",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "objects": {
+    "background": [
+      {
+        "properties": {
+          "color": {
+            "solid": {
+              "color": {
+                "expr": {
+                  "ThemeDataColor": {
+                    "ColorId": 0,
+                    "Percent": 0
+                  }
+                }
+              }
+            }
+          },
+          "transparency": {
+            "expr": {
+              "Literal": {
+                "Value": "41D"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "visibility": "HiddenInViewMode",
+  "visualInteractions": [
+    {
+      "source": "e446e3ad3aa778c6da85",
+      "target": "19d147b80091dcb17509",
+      "type": "DataFilter"
+    },
+    {
+      "source": "51cae4ee9032c3f67aba",
+      "target": "19d147b80091dcb17509",
+      "type": "DataFilter"
+    },
+    {
+      "source": "ad5c5546449ada36047a",
+      "target": "19d147b80091dcb17509",
+      "type": "DataFilter"
+    },
+    {
+      "source": "9ec36c179abeb2345e0f",
+      "target": "19d147b80091dcb17509",
+      "type": "DataFilter"
+    }
+  ]
+}
