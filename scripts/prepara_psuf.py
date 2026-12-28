@@ -362,20 +362,22 @@ def _claves_historial(carpeta: Path) -> set[tuple]:
 def preparar_psuf(base: Path | None = None, mover: bool = True) -> list[Path]:
     """
     Etapa del pipeline: raw/psuf → final/psuf_historial/ y final/psuf/.
-    También incorpora los informes de procesados/ que aún no estén en el historial
-    (los cargados antes de que existiera).
+    Solo se reescriben los años con informes nuevos en raw/psuf; los demás no se tocan.
+    En esos años también se incorporan los informes de procesados/ que aún no estén en el
+    historial (los cargados antes de que existiera).
     """
     carpeta = raw_dir("psuf", base)
     archivos = listar_insumos(carpeta, PATRONES)
     nuevos = [a for a in archivos if identificar(a)]
     for a in set(archivos) - set(nuevos):
         log_aviso(f"{a.name}: nombre no reconocido; queda en raw/psuf sin procesar.")
-    ya = _claves_historial(final_dir(HISTORIAL, base))
-    antiguos = [a for a in listar_insumos(carpeta / PROCESADOS, PATRONES)
-                if (c := identificar(a)) and c.clave not in ya]
-    if not nuevos and not antiguos:
+    if not nuevos:
         log_info("Suficiencia: no hay informes nuevos en raw/psuf.")
         return []
+    anios = {identificar(a).anio for a in nuevos}
+    ya = _claves_historial(final_dir(HISTORIAL, base))
+    antiguos = [a for a in listar_insumos(carpeta / PROCESADOS, PATRONES)
+                if (c := identificar(a)) and c.anio in anios and c.clave not in ya]
     dicc = (base / "raw" / "diccionarios") if base else DICCIONARIOS_DIR
     procesar_psuf(antiguos + nuevos, final_dir("psuf", base), dicc)   # los de raw/psuf tienen prioridad
     if mover:

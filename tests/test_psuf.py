@@ -150,17 +150,24 @@ def test_P11_periodo_distinto_al_nombre_es_error(data):
         preparar_psuf(data)
 
 
-def test_P12_migracion_desde_antes_del_historial(data, capsys):
-    escribir_informe_suf(data / "raw/psuf/procesados/InformeSUF25_DEF_v1.xlsx", [("C1", "E1", "Solar", 1, 7.0)])
-    previo = pd.DataFrame([[2024, "C1", "E1", "Solar", "Solar", 1, 3.0, "def", "InformeSUF24_DEF_v1.xlsx"]],
-                          columns=vigente_columnas())
-    escribir_csv(previo, data / "final/psuf/psuf_2024.csv")
+def test_P12_no_toca_anios_sin_informes_nuevos(data, capsys):
+    """2024 y 2025 cargados antes de existir el historial."""
+    for anio, estado in ((2024, "def"), (2025, "pre")):
+        previo = pd.DataFrame([[anio, "TER A U1", "E1", "Solar", "Solar", 1, 3.0, estado, "x.xlsx"]],
+                              columns=vigente_columnas())
+        escribir_csv(previo, data / f"final/psuf/psuf_{anio}.csv")
+    escribir_informe_suf(data / "raw/psuf/procesados/InformeSUF25_PRO_2512_v1.xlsx", [("C1", "E1", "Solar", 1, 7.0)])
+    escribir_informe_suf(data / "raw/psuf/procesados/InformeSUF26_PRO_2601_v2.xlsx", [("C1", "E1", "Solar", 1, 7.0)])
+    antes = (data / "final/psuf/psuf_2025.csv").read_bytes()
+    assert preparar_psuf(data) == []
+    mensual(data, 2602, [a(10.0)])
+    preparar_psuf(data)
+    assert (data / "final/psuf/psuf_2025.csv").read_bytes() == antes            # año cerrado intacto
+    assert sorted(historial(data)["periodo"]) == [202601, 202602]               # 2026 recupera procesados/
     escribir_informe_suf(data / "raw/psuf/InformeSUF24_PRO_2411_v1.xlsx", [("C1", "E1", "Solar", 1, 99.0)])
     preparar_psuf(data)
-    assert historial(data, 2025)["psuf_mw"].tolist() == [7.0]                   # recupera procesados/
     assert vigente(data, 2024)["psuf_mw"].tolist() == [3.0]                     # definitivo previo protegido
     assert "se conserva el valor definitivo" in capsys.readouterr().out
-    assert preparar_psuf(data) == []                                            # no se vuelve a leer
 
 
 def vigente_columnas():

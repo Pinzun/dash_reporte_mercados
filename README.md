@@ -235,7 +235,7 @@ Hay tres cálculos del CEN y **no se combinan igual**:
 - **Tecnología:** las del formato nuevo se llevan a las categorías del `InformeSUF` (`Parques Fotovoltaicos` → `Solares`); PMGD se reconoce por el nombre, y Cerro Pabellón se corrige a `Geotérmica` (el CEN la trae como "Turbina Vapor - Carbón"). La original queda en `tecnologia_cen`.
 - `tecnologia_grupo` = homologación con `raw\diccionarios\Homologación potencia.xlsx` (`Tec1` → `Tecnología`). Las tecnologías nuevas se avisan (V13).
 - **Columna de PSUF:** `PSUF`, `PSUF DEF` o `Psuf_def`. Verificado: `PSuficiencia_Pre2606` suma lo mismo que `InformeSUF26_PRO_2606` (11.872,8 MW).
-- **Informes cargados antes de existir el historial:** se recuperan solos si están en `raw\psuf\procesados`. Si están en `data\processed`, correr una vez `python -m scripts.carga_historica --solo psuf`. Un definitivo sin historial no se reemplaza con mensuales.
+- **Informes cargados antes de existir el historial:** los años sin informes nuevos en `raw\psuf` no se tocan (su CSV queda como está, sin historial). En los años que sí reciben informes, los de `raw\psuf\procesados` se incorporan solos. Para rehacer años cerrados desde `data\processed` (opcional; los reescribe agrupados por central): `python -m scripts.carga_historica --solo psuf`. Un definitivo sin historial no se reemplaza con mensuales.
 
 ### 5.4 Cuadros de pago SSCC — `prepara_sscc.py`
 
@@ -380,7 +380,7 @@ Resultado esperado: `93 passed` en unos segundos.
 
 - Desde 2510 el CEN reemplazó `InformeSUF…_PRO` por `PSuficiencia_PreAAMM`, dentro del ZIP `Balance_Psuf`. Se descarga y lee automáticamente; el formato antiguo sigue funcionando.
 - Nuevo `psuf_historial` con todos los cálculos. `psuf_AAAA.csv` mantiene sus columnas y pasa a ser el valor vigente (5.3), con el estado nuevo `acumulado`.
-- Una fila por central (antes algunas térmicas venían por unidad). La suma en MW no cambia.
+- Una fila por central (antes algunas térmicas venían por unidad) en los años que se procesen desde ahora. La suma en MW no cambia.
 - Un informe antiguo ya no reemplaza a uno más nuevo; un nombre no reconocido se avisa y no detiene el proceso; las filas sin central o con PSUF en texto se omiten con aviso.
 
 **Noviembre 2026: revisión completa (formato del pipeline de generación)**
