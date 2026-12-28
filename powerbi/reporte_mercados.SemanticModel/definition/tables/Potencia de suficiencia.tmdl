@@ -1,19 +1,23 @@
-/// Potencia de suficiencia por central (un informe por año). Fuente: data/final/psuf.
+/// Potencia de suficiencia vigente por central y año. Fuente: data/final/psuf.
 table 'Potencia de suficiencia'
 	lineageTag: bee060fd-69ee-4222-8b44-430756456f29
 
-	/// Nota para la página Potencia: años seleccionados cuyo informe de suficiencia es preliminar (PRO), con el mes del proceso.
+	/// Nota para la página Potencia: años seleccionados sin reliquidación anual (estado pre o acumulado), con el último mes considerado.
 	measure 'Nota suficiencia preliminar' =
 			VAR informes =
 				CALCULATETABLE(
 					SUMMARIZE('Potencia de suficiencia', 'Potencia de suficiencia'[Año], 'Potencia de suficiencia'[Archivo]),
-					'Potencia de suficiencia'[Estado] = "pre"
+					'Potencia de suficiencia'[Estado] <> "def"
 				)
 			VAR n = COUNTROWS(informes)
 			VAR anio = MAXX(informes, 'Potencia de suficiencia'[Año])
 			VAR archivo = MAXX(FILTER(informes, 'Potencia de suficiencia'[Año] = anio), 'Potencia de suficiencia'[Archivo])
-			VAR pos = SEARCH("_PRO_", archivo, 1, 0)
-			VAR aamm = IF(pos > 0, MID(archivo, pos + 5, 4))
+			VAR esAcumulado = LEFT(archivo, 9) = "Acumulado"
+			VAR aamm =
+				SWITCH(TRUE(),
+					esAcumulado, MID(archivo, SEARCH(" a ", archivo, 1, 0) + 5, 4),
+					SEARCH("_PRO_", archivo, 1, 0) > 0, MID(archivo, SEARCH("_PRO_", archivo, 1, 0) + 5, 4),
+					SEARCH("_Pre", archivo, 1, 0) > 0, MID(archivo, SEARCH("_Pre", archivo, 1, 0) + 4, 4))
 			VAR mes =
 				IFERROR(
 					FORMAT(DATE(2000 + VALUE(LEFT(aamm, 2)), VALUE(RIGHT(aamm, 2)), 1), "mmmm") & " de " & (2000 + VALUE(LEFT(aamm, 2))),
@@ -24,6 +28,7 @@ table 'Potencia de suficiencia'
 			VAR nAnios = COUNTROWS(anios)
 			RETURN
 				SWITCH(TRUE(),
+					n = 1 && esAcumulado, "*La potencia de suficiencia " & anio & " es preliminar (promedio de los balances mensuales del CEN" & IF(NOT ISBLANK(mes), ", a " & mes) & ")",
 					n = 1 && NOT ISBLANK(mes), "*La potencia de suficiencia " & anio & " es preliminar (informe del CEN en proceso, a " & mes & ")",
 					n = 1, "*La potencia de suficiencia " & anio & " es preliminar (informe del CEN en proceso)",
 					n > 1, "*La potencia de suficiencia de " & lista & " es preliminar (informes del CEN en proceso)",
@@ -91,7 +96,7 @@ table 'Potencia de suficiencia'
 
 		annotation SummarizationSetBy = Automatic
 
-	/// def = informe definitivo; pre = informe en proceso (PRO).
+	/// def = reliquidación anual; pre = último cálculo mensual de ventana anual; acumulado = promedio de los mensuales ponderado por horas (desde 2026).
 	column Estado
 		dataType: string
 		lineageTag: c8c4a3db-c08c-4cd1-a942-24fea1be1010
@@ -100,7 +105,7 @@ table 'Potencia de suficiencia'
 
 		annotation SummarizationSetBy = Automatic
 
-	/// InformeSUF usado para el año.
+	/// Informe usado para el año, o rango de meses si es acumulado.
 	column Archivo
 		dataType: string
 		lineageTag: b8de8830-2cd8-4a3b-afe0-a2e68d22a569
