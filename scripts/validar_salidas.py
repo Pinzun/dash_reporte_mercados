@@ -19,6 +19,8 @@ data/final y no mueve los insumos a procesados/).
   V13  Suficiencia: PSUF ≥ 0 (ERROR); tecnologías sin homologar (AVISO)
   V14  Ninguna salida pierde meses ni más de 5% de filas por año respecto
        de la última corrida válida (_resumen_validacion.json)                     ERROR
+  V16  Suficiencia: el valor vigente coincide con el historial (ERROR);
+       meses faltantes o solo preliminares en el acumulado (AVISO)
   V15  Fuentes mensuales con más de 3 meses de atraso respecto de la más al día   AVISO
 
 Uso (desde la carpeta del proyecto):
@@ -123,6 +125,7 @@ def validar_salidas(data_dir: Path | None = None, hoy: date | None = None,
         ("V13", "Suficiencia"),
         ("V14", "Sin pérdida de datos respecto de la corrida anterior"),
         ("V15", "Fuentes al día"),
+        ("V16", "Suficiencia: vigente e historial"),
     ]}
 
     resumen: dict[str, dict[str, dict]] = {}   # fuente → año → {meses, filas}
@@ -189,6 +192,7 @@ def validar_salidas(data_dir: Path | None = None, hoy: date | None = None,
         _controles_nivel(datos["nivel_contratacion"], R)
     if "psuf" in datos:
         _controles_psuf(datos["psuf"], R)
+    _control_historial_psuf(final, resumen, mes_actual, R)
 
     ruta_resumen = final / ARCHIVO_RESUMEN
     _control_perdida(resumen, ruta_resumen, R["V14"])
@@ -300,6 +304,49 @@ def _controles_psuf(df: pd.DataFrame, R: dict) -> None:
                                f"agregar a raw/diccionarios/{prepara_psuf.ARCHIVO_HOMOLOGACION}")
 
 
+def _control_historial_psuf(final: Path, resumen: dict, mes_actual: int, R: dict) -> None:
+    nombre = prepara_psuf.HISTORIAL
+    rutas = sorted((final / nombre).glob(f"{nombre}_*.csv"))
+    if not rutas:
+        R["V16"].avisos.append(f"no hay {nombre}; se crea al cargar un informe de suficiencia")
+        return
+    resumen[nombre] = {}
+    for ruta in rutas:
+        cab = list(_leer(ruta, nrows=0).columns)
+        if cab != prepara_psuf.COLUMNAS_HISTORIAL:
+            R["V02"].errores.append(f"{ruta.name}: {cab} (se esperaba {prepara_psuf.COLUMNAS_HISTORIAL})")
+            continue
+        hist = prepara_psuf.leer_historial(ruta)
+        anio = int(hist["anio"].iloc[0])
+        periodos = sorted(int(p) for p in hist["periodo"].unique())
+        resumen[nombre][str(anio)] = {"meses": periodos, "filas": int(len(hist))}
+        mensuales = hist.loc[hist["tipo"] == prepara_psuf.MENSUAL, "periodo"].unique()
+        if futuros := [int(p) for p in mensuales if p > mes_actual]:
+            R["V04"].errores.append(f"{ruta.name}: meses futuros {_meses_texto(futuros)}")
+
+        vigente = final / prepara_psuf.PREFIJO / f"{prepara_psuf.PREFIJO}_{anio}.csv"
+        if not vigente.exists():
+            R["V16"].errores.append(f"{ruta.name}: falta {vigente.name}")
+            continue
+        if not prepara_psuf.vigente_protegido(vigente, hist):
+            real, esperado = _leer(vigente), prepara_psuf.calcular_vigente(hist)
+            if len(real) != len(esperado) or abs(real["psuf_mw"].sum() - esperado["psuf_mw"].sum()) > 1e-3:
+                R["V16"].errores.append(
+                    f"{vigente.name}: {len(real):,} centrales y {real['psuf_mw'].sum():,.1f} MW; según el "
+                    f"historial son {len(esperado):,} y {esperado['psuf_mw'].sum():,.1f} MW")
+
+        uso = prepara_psuf.calculos_en_uso(hist)
+        if hist.loc[hist["en_uso"] == 1, "horas"].iloc[0] > prepara_psuf.HORAS_VENTANA_ANUAL:
+            continue
+        meses = [p for _, p, _ in uso]
+        if faltan := sorted(set(range(anio * 100 + 1, meses[-1] + 1)) - set(meses)):
+            R["V16"].avisos.append(
+                f"{anio}: el acumulado no incluye {_meses_texto(faltan)}; descargar con python -m "
+                f"scripts.scraper.descargador psuf-informes --desde {anio}-01 --hasta {anio}-{meses[-1] % 100:02d}")
+        if pre := [p for _, p, v in uso if int(v.split(".")[0]) == 1]:
+            R["V16"].avisos.append(f"{anio}: {_meses_texto(pre)} usa la versión 1 (balance preliminar)")
+
+
 def _control_perdida(resumen: dict, ruta: Path, r: Resultado) -> None:
     if not ruta.exists():
         r.avisos.append(f"sin corrida anterior ({ruta.name} no existe); se creará si no hay errores")
@@ -314,7 +361,8 @@ def _control_perdida(resumen: dict, ruta: Path, r: Resultado) -> None:
             perdidos = sorted(set(ant["meses"]) - set(act["meses"]))
             if perdidos:
                 r.errores.append(f"{fuente} {anio}: se perdieron los meses {_meses_texto(perdidos)}")
-            if act["filas"] < ant["filas"] * (1 - CAIDA_FILAS_MAX):
+            # psuf cambia de filas al agrupar unidades o reliquidar; lo cubren V16 y su historial.
+            if fuente != prepara_psuf.PREFIJO and act["filas"] < ant["filas"] * (1 - CAIDA_FILAS_MAX):
                 r.errores.append(f"{fuente} {anio}: filas bajaron de {ant['filas']:,} a {act['filas']:,}")
 
 

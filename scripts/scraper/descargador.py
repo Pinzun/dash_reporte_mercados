@@ -7,6 +7,7 @@ Descarga los insumos del dashboard de mercados y los deja en data/raw/<fuente>/:
   PLABACOM (S3) — se extrae solo el archivo necesario de cada ZIP (ver extractor.py):
     - Transferencias económicas (03 Bases de Datos) → raw/cmg/cmgAAMM_15min_formateado.csv
     - Balance de potencia (Balance_Psuf, def o pre)  → raw/cp_potencia/BPre Cuadro de Pago_*.xlsm
+                                                       y raw/psuf/PSuficiencia_PreAAMM_*.xlsx
     - Balance SSCC (def)                             → raw/sscc/1_CUADROS_PAGO_SSCC_AAMM_def.xlsm
 
   Coordinador.cl (wp-content):
@@ -16,6 +17,7 @@ Descarga los insumos del dashboard de mercados y los deja en data/raw/<fuente>/:
 Uso CLI (desde la carpeta del proyecto):
   python -m scripts.scraper.descargador te    --anio 2026 --mes 6
   python -m scripts.scraper.descargador psuf  --anio 2026 --mes 6
+  python -m scripts.scraper.descargador psuf-informes --desde 2026-01 --hasta 2026-11
   python -m scripts.scraper.descargador sscc  --anio 2026 --mes 6
   python -m scripts.scraper.descargador nc    --anio 2026 --mes 6
   python -m scripts.scraper.descargador cmg   --inicio 2026-06-01 --fin 2026-06-30
@@ -30,6 +32,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+import pandas as pd
 import requests
 
 from scripts.comun import DESCARGADOS_DIR, raw_dir
@@ -262,8 +265,9 @@ def descargar_suficiencia_potencia(
     max_version: int = 5,
 ) -> list[Path]:
     """
-    Extrae el cuadro de pago mensual de potencia (BPre Cuadro de Pago_*.xlsm)
-    desde el ZIP Balance_Psuf del mes → raw/cp_potencia/.
+    Extrae desde el ZIP Balance_Psuf del mes:
+      - el cuadro de pago (BPre Cuadro de Pago_*.xlsm) → raw/cp_potencia/
+      - la potencia de suficiencia por central (InformeSUF* o PSuficiencia_*) → raw/psuf/
     Usa el Definitivo si existe; si no, el Preliminar (versión más alta).
     """
     log_info(f"Balance de potencia — {anio}-{mes:02d}...")
@@ -273,6 +277,23 @@ def descargar_suficiencia_potencia(
         ARCHIVOS_NO_ENCONTRADOS.append(f"Balance_Psuf {anio}-{mes:02d}")
         return []
     return extraer_desde_url(url, base)
+
+
+def descargar_informes_psuf(desde: str, hasta: str, base: Path | None = None,
+                            max_version: int = 5) -> list[Path]:
+    """
+    Solo la potencia de suficiencia por central, para un rango de meses ('AAAA-MM').
+    Sirve para completar meses anteriores: desde 2026 el acumulado del año los usa todos.
+    """
+    salidas: list[Path] = []
+    for p in pd.period_range(desde, hasta, freq="M"):
+        url = _buscar_version(lambda e, v: _psuf_url(p.year, p.month, v, e), max_version, f"psuf {p}")
+        if url:
+            salidas += extraer_desde_url(url, base, destinos=("psuf",))
+        else:
+            log_warn(f"No publicado aún o no encontrado: balance de potencia para {p}.")
+            ARCHIVOS_NO_ENCONTRADOS.append(f"Balance_Psuf {p}")
+    return salidas
 
 
 # ======================================================
@@ -471,10 +492,15 @@ def main():
     p_te.add_argument("--mes",         type=int,  required=True)
     p_te.add_argument("--max-retro",   type=int,  default=0)
 
-    p_psuf = sub.add_parser("psuf", help="Cuadro de pago de potencia PLABACOM (mes)")
+    p_psuf = sub.add_parser("psuf", help="Cuadro de pago y potencia de suficiencia PLABACOM (mes)")
     p_psuf.add_argument("--anio",        type=int,  required=True)
     p_psuf.add_argument("--mes",         type=int,  required=True)
     p_psuf.add_argument("--max-version", type=int,  default=5)
+
+    p_inf = sub.add_parser("psuf-informes", help="Solo potencia de suficiencia por central (rango de meses)")
+    p_inf.add_argument("--desde",        type=str,  required=True, help="AAAA-MM")
+    p_inf.add_argument("--hasta",        type=str,  required=True, help="AAAA-MM")
+    p_inf.add_argument("--max-version",  type=int,  default=5)
 
     p_sscc = sub.add_parser("sscc", help="Cuadro de pagos SSCC PLABACOM (mes)")
     p_sscc.add_argument("--anio",        type=int,  required=True)
@@ -499,6 +525,8 @@ def main():
         descargar_lote_plabacom(args.anio, args.mes, max_retro=args.max_retro)
     elif args.cmd == "psuf":
         descargar_suficiencia_potencia(args.anio, args.mes, max_version=args.max_version)
+    elif args.cmd == "psuf-informes":
+        descargar_informes_psuf(args.desde, args.hasta, max_version=args.max_version)
     elif args.cmd == "sscc":
         descargar_sscc(args.anio, args.mes, max_version=args.max_version)
     elif args.cmd == "nc":

@@ -48,6 +48,10 @@ REGLAS: list[Regla] = [
     # Cuadro de pago de potencia mensual (carpeta "06. Cuadro de pago")
     Regla(re.compile(r"Balance_Psuf", re.I),
           re.compile(r"^BPre Cuadro de Pago_.*\.xlsm$", re.I), "cp_potencia"),
+    # Potencia de suficiencia por central (carpeta "2.1. Potencia de suficiencia"):
+    # InformeSUF hasta 2509, PSuficiencia desde 2510
+    Regla(re.compile(r"Balance_Psuf", re.I),
+          re.compile(r"^(InformeSUF|PSuficiencia_).*\.xlsx$", re.I), "psuf"),
     # Cuadro de pagos SSCC
     Regla(re.compile(r"Balance_SSCC", re.I),
           re.compile(r"^1_CUADROS_PAGO_SSCC_.*\.xlsm$", re.I), "sscc"),
@@ -148,10 +152,16 @@ def _extraer_anidado(ruta_zip: Path, carpeta: Path) -> list[Path]:
     return salidas
 
 
-def extraer_de_zipfile(zf: zipfile.ZipFile, nombre_zip: str, base: Path | None = None) -> list[Path]:
-    """Aplica las reglas a un ZIP abierto (local o remoto). Reemplaza si ya existe."""
+def extraer_de_zipfile(zf: zipfile.ZipFile, nombre_zip: str, base: Path | None = None,
+                       destinos: tuple[str, ...] | None = None) -> list[Path]:
+    """
+    Aplica las reglas a un ZIP abierto (local o remoto). Reemplaza si ya existe.
+    `destinos` limita la extracción a esas fuentes (default: todas).
+    """
     salidas: list[Path] = []
     for regla in reglas_para(nombre_zip):
+        if destinos and regla.destino not in destinos:
+            continue
         carpeta = raw_dir(regla.destino, base)
         encontrados = [i for i in zf.infolist()
                        if Path(i.filename).name and not Path(i.filename).name.startswith("~$")
@@ -172,18 +182,20 @@ def extraer_de_zipfile(zf: zipfile.ZipFile, nombre_zip: str, base: Path | None =
     return salidas
 
 
-def extraer_zip(zip_path: Path, base: Path | None = None) -> list[Path]:
+def extraer_zip(zip_path: Path, base: Path | None = None,
+                destinos: tuple[str, ...] | None = None) -> list[Path]:
     """Extrae desde un ZIP local."""
     try:
         with zipfile.ZipFile(zip_path) as zf:
-            return extraer_de_zipfile(zf, zip_path.name, base)
+            return extraer_de_zipfile(zf, zip_path.name, base, destinos)
     except zipfile.BadZipFile:
         log_error(f"ZIP corrupto o inválido: {zip_path.name}")
         return []
 
 
 def extraer_desde_url(url: str, base: Path | None = None,
-                      carpeta_descarga: Path | None = None) -> list[Path]:
+                      carpeta_descarga: Path | None = None,
+                      destinos: tuple[str, ...] | None = None) -> list[Path]:
     """
     Extrae los archivos del ZIP en `url` sin descargarlo completo.
     Si el servidor no acepta Range, descarga el ZIP a data/descargados/ y extrae localmente.
@@ -196,12 +208,12 @@ def extraer_desde_url(url: str, base: Path | None = None,
         remoto = ArchivoRemoto(url)
         log_info(f"Leyendo índice de {nombre_zip} ({remoto.tamano / 1e6:,.0f} MB) sin descargarlo completo…")
         with zipfile.ZipFile(io.BufferedReader(remoto, buffer_size=1024 * 1024)) as zf:
-            return extraer_de_zipfile(zf, nombre_zip, base)
+            return extraer_de_zipfile(zf, nombre_zip, base, destinos)
     except RangoNoSoportado as e:
         log_warn(f"El servidor no acepta descarga parcial ({e}); se descarga el ZIP completo.")
     carpeta = carpeta_descarga or ((base / "descargados") if base else DESCARGADOS_DIR)
     ruta = _requests_download(url, carpeta)
-    return extraer_zip(ruta, base) if ruta else []
+    return extraer_zip(ruta, base, destinos) if ruta else []
 
 
 def extraer_todos(carpeta: Path | None = None, base: Path | None = None) -> list[Path]:
